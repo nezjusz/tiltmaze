@@ -36,7 +36,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 - Dynamic eases off: every three losses in a row remove 20% of the small holes (at least 2), and a level beaten without a fall takes one step of help back
 - Daily streaks for beating at least one level a day, with an optional evening reminder
 - A streak calendar, and a streak freeze for every 20 levels (up to 2 at a time) that saves you if you miss a day
-- Best time for each fixed difficulty, plus levels beaten and totals for mazes, falls and time
+- Best time for each fixed difficulty, plus levels beaten, totals for mazes, falls and time, and what the next dynamic maze will be like
 - Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
 - Settings you can feel: the vibration grows with the sensitivity and difficulty you pick
 - Predictive back: hold the back gesture to peek at the previous screen (Android 14 and newer)

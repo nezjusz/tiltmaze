@@ -207,6 +207,16 @@ fun StatsScreen(store: Store, back: () -> Unit) = Page(t("stats"), back) {
         for (it in Difficulty.entries) Line(it.label, "${stats.beaten(it)}")
     }
     Panel {
+        val level = stats.beaten(Difficulty.DYNAMIC) + 1
+        val (cols, rows) = mazeSize(Difficulty.DYNAMIC, level, stats.ease)
+        Text(t("dynamic_title"), style = MaterialTheme.typography.titleLargeEmphasized)
+        Line(t("current_level"), "$level")
+        Line(t("steps_easier"), "${stats.ease}")
+        Line(t("next_size"), "$cols × $rows")
+        Line(t("next_holes"), smallHolesText(level, stats.ease, cols * rows))
+        Line(t("until_easier"), stats.lossesUntilEasier?.toString() ?: t("easiest"))
+    }
+    Panel {
         Text(t("best_times"), style = MaterialTheme.typography.titleLargeEmphasized)
         // Dynamic mazes differ too much for their times to be compared.
         for (it in Difficulty.entries - Difficulty.DYNAMIC) Line(it.label, stats.best[it]?.let(::clock) ?: t("no_time"))
@@ -221,11 +231,22 @@ fun StatsScreen(store: Store, back: () -> Unit) = Page(t("stats"), back) {
     )
 }
 
+/** Exact until a maze is nearly full of holes. After that it depends on the maze, so it is an estimate. */
+fun smallHolesText(level: Int, ease: Int, cells: Int): String {
+    val planned = Difficulty.DYNAMIC.steps(level) * 2
+    val room = (cells * SURE_TO_FIT).toInt()
+    return if (planned <= room) "${easedHoles(planned, ease)}" else "~${easedHoles(minOf(planned, (cells * USUALLY_FITS).toInt()), ease)}"
+}
+
 @Composable
 private fun Line(label: String, value: String) = Row(Modifier.fillMaxWidth()) {
     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     Text(value, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
 }
+
+// Shares of the squares that can hold a small hole, measured on many mazes.
+private const val SURE_TO_FIT = 0.8f
+private const val USUALLY_FITS = 0.93f
 
 fun clock(tenths: Int): String = t("time_seconds", "s" to String.format(Locale.getDefault(), "%.1f", tenths / 10f))
 

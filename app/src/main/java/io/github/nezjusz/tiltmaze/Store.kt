@@ -21,6 +21,9 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     /** How many levels have been beaten with this difficulty. */
     fun beaten(difficulty: Difficulty) = levels[difficulty] ?: 0
 
+    /** Losses left until dynamic gets easier, or null if it is already as easy as it gets. */
+    val lossesUntilEasier get() = if (ease < beaten(Difficulty.DYNAMIC)) maxOf(LOSSES_PER_STEP - lossesInRow, 1) else null
+
     val totalLevels get() = levels.values.sum()
 
     /**
@@ -49,7 +52,7 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     fun withLoss(game: Game): Stats {
         if (game.difficulty != Difficulty.DYNAMIC) return this
         val losses = lossesInRow + 1
-        return if (losses >= 3 && ease < beaten(Difficulty.DYNAMIC)) copy(lossesInRow = 0, ease = ease + 1)
+        return if (losses >= LOSSES_PER_STEP && ease < beaten(Difficulty.DYNAMIC)) copy(lossesInRow = 0, ease = ease + 1)
         else copy(lossesInRow = losses)
     }
 
@@ -73,6 +76,7 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     }
 }
 
+const val LOSSES_PER_STEP = 3
 const val LEVELS_PER_FREEZE = 20
 const val MAX_FREEZES = 2 // So that they cannot be saved up to skip every other day.
 

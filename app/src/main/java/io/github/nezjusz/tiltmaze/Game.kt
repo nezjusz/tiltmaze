@@ -54,10 +54,10 @@ class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, bra
         val deadEnds = links.keys.filter { links.getValue(it).size == 1 && it != start && it != exit }
             .filter { random.nextFloat() < deadEndHoles }
         val taken = deadEnds + pathFrom(start).take(2) + exit
-        val edges = (links.keys - taken.toSet()).shuffled(random).take(edgeHoles).mapNotNull { c ->
-            val side = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
-                .filter { (dx, dy) -> !open(c, Cell(c.x + dx, c.y + dy)) }.randomOrNull(random)
-            side?.let { (dx, dy) -> Hole(c.x + 0.5f + dx * 0.28f, c.y + 0.5f + dy * 0.28f, EDGE_HOLE_RADIUS) }
+        fun closedSides(c: Cell) = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).filter { (dx, dy) -> !open(c, Cell(c.x + dx, c.y + dy)) }
+        val edges = (links.keys - taken.toSet()).filter { closedSides(it).isNotEmpty() }.shuffled(random).take(edgeHoles).map { c ->
+            val (dx, dy) = closedSides(c).random(random)
+            Hole(c.x + 0.5f + dx * 0.28f, c.y + 0.5f + dy * 0.28f, EDGE_HOLE_RADIUS)
         }.let { it.take(easedHoles(it.size, ease)) }
         holes = deadEnds.map { Hole(it.x + 0.5f, it.y + 0.5f, HOLE_RADIUS) } + edges
         val free = (links.keys - start - exit).filter { c -> holes.none { it.x.toInt() == c.x && it.y.toInt() == c.y } }.shuffled(random)
@@ -168,13 +168,17 @@ fun easedHoles(holes: Int, ease: Int): Int {
     return left
 }
 
+/** Columns and rows. Beyond 15 x 22 the ball would be too small to follow. */
+fun mazeSize(difficulty: Difficulty, level: Int, ease: Int = 0): Pair<Int, Int> {
+    val harder = difficulty.steps(level, ease)
+    return min(7 + harder / 2, 15) to min(10 + (harder + 1) / 2, 22)
+}
+
 /** Every step up is bigger and more misleading, with more channels and holes. */
 fun mazeFor(difficulty: Difficulty, level: Int, random: Random, ease: Int = 0): Maze {
     val harder = difficulty.steps(level, ease)
     val smallHoles = difficulty.steps(level) * 2 // Before any help, which the maze takes off itself.
-    // Beyond 15 x 22 the ball would be too small to follow, so only the holes and channels increase.
-    val cols = min(7 + harder / 2, 15)
-    val rows = min(10 + (harder + 1) / 2, 22)
+    val (cols, rows) = mazeSize(difficulty, level, ease)
     // Harder mazes are the most misleading of more and more tries.
     return List(min(1 + harder * 2, 16)) {
         Maze(cols, rows, random, edgeHoles = smallHoles, branching = min(harder * 0.02f, 0.15f),

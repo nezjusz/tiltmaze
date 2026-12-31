@@ -291,4 +291,23 @@ class GameTest {
         for (level in listOf(40, 100, 400)) assertEquals(0.8f, small(Difficulty.DYNAMIC, level, 1) / small(Difficulty.DYNAMIC, level, 0), 0.02f)
         assertEquals(small(Difficulty.HARD, 1, 0), small(Difficulty.HARD, 1, 3), 0f) // Only dynamic gets help.
     }
+
+    @Test fun theStatsDescribeTheNextDynamicMaze() {
+        val d = Difficulty.DYNAMIC
+        for (level in listOf(1, 2, 5, 12, 24, 60, 100, 110, 200, 400)) for (ease in listOf(0, 1, 3, 15).filter { it < level }) for (seed in 1..8) {
+            val maze = mazeFor(d, level, Random(seed), ease)
+            assertEquals(mazeSize(d, level, ease), maze.cols to maze.rows)
+            val real = maze.holes.count { it.r == EDGE_HOLE_RADIUS }
+            val shown = smallHolesText(level, ease, maze.cols * maze.rows)
+            if (shown.startsWith("~")) assertEquals("level $level ease $ease", shown.drop(1).toFloat(), real.toFloat(), 3f + real * 0.06f)
+            else assertEquals("level $level ease $ease", shown.toInt(), real)
+        }
+    }
+
+    @Test fun lossesUntilEasierCountsDown() {
+        val g = wonGame(Difficulty.DYNAMIC, 1)
+        val s = Stats(levels = mapOf(Difficulty.DYNAMIC to 1))
+        assertEquals(listOf(3, 2, 1, null), listOf(s, s.withLoss(g), s.withLoss(g).withLoss(g), s.withLoss(g).withLoss(g).withLoss(g)).map { it.lossesUntilEasier })
+        assertNull(Stats().lossesUntilEasier)
+    }
 }
