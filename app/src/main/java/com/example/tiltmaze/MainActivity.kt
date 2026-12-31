@@ -21,7 +21,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -56,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
@@ -193,7 +193,7 @@ private fun MazeScreen(
 
     fun play(next: Game) {
         setGame(next)
-        tenths = 0; falls = 0; progress = 0f; won = false
+        tenths = 0; falls = 0; won = false
     }
 
     val fallsPop = remember { Animatable(1f) }
@@ -224,7 +224,9 @@ private fun MazeScreen(
                 tenths = (game.time * 10).toInt()
                 falls = game.falls
                 won = game.won && game.clock - game.caughtAt > WIN_SECONDS
-                progress = game.maze.progress(game.x, game.y)
+                // Glides towards the real value at any frame rate, also after a fall or a new maze.
+                val target = if (game.won) 1f else game.maze.progress(game.x, game.y)
+                progress += (target - progress) * (1f - exp(-5f * (now - last) / 1e9f))
             }
             last = now
             frame = now
@@ -244,9 +246,7 @@ private fun MazeScreen(
                 Text("Falls: $falls", Modifier.graphicsLayer { scaleX = fallsPop.value; scaleY = fallsPop.value }, style = MaterialTheme.typography.titleLargeEmphasized,
                     color = MaterialTheme.colorScheme.tertiary)
             }
-            val shown by animateFloatAsState(
-                progress, MaterialTheme.motionScheme.slowSpatialSpec(), label = "progress")
-            LinearWavyProgressIndicator(progress = { shown.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             Surface(Modifier.weight(1f).graphicsLayer {
                 // The board leans the way you tilt.
                 rotationY = (lean.x * 1.2f).coerceIn(-9f, 9f)

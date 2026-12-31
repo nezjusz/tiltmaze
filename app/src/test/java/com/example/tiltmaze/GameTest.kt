@@ -92,4 +92,24 @@ class GameTest {
         val s = Stats().withFall().withFinish(MazeSize.SMALL, 90).withFinish(MazeSize.SMALL, 120).withFinish(MazeSize.LARGE, 300)
         assertEquals(Stats(3, 1, 510, mapOf(MazeSize.SMALL to 90, MazeSize.LARGE to 300)), s)
     }
+
+    @Test fun progressMovesWithoutJumps() {
+        for (seed in 1..100) {
+            val g = Game(Maze(7, 10, Random(seed)))
+            val length = g.maze.pathFrom(g.maze.start).size - 1
+            assertEquals(0f, g.maze.progress(g.x, g.y), 0.001f)
+            assertEquals(1f, g.maze.progress(g.maze.exit.x + 0.5f, g.maze.exit.y + 0.5f), 0.001f)
+            var last = 0f
+            var i = 0
+            while (!g.won && i++ < 20000) {
+                val path = g.maze.pathFrom(Cell(g.x.toInt(), g.y.toInt()))
+                val t = path.getOrElse(1) { path[0] }
+                g.step(1 / 60f, (t.x + 0.5f - g.x) * 12 - g.vx * 6, (t.y + 0.5f - g.y) * 12 - g.vy * 6)
+                val now = g.maze.progress(g.x, g.y)
+                assertTrue("seed $seed", kotlin.math.abs(now - last) * length < 0.5f) // Whole cells would jump by 1.
+                last = now
+            }
+            assertTrue(g.won)
+        }
+    }
 }
