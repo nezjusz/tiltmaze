@@ -1,5 +1,6 @@
 package io.github.nezjusz.tiltmaze
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -27,6 +28,9 @@ class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, bra
     val exit: Cell
     val holes: List<Hole>
     val walls: List<Wall>
+
+    /** Three cells without holes, spread out, for the stars mode. */
+    val stars: List<Cell>
     private val toExit: Map<Cell, Int>
 
     init {
@@ -55,6 +59,14 @@ class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, bra
             side?.let { (dx, dy) -> Hole(c.x + 0.5f + dx * 0.28f, c.y + 0.5f + dy * 0.28f, EDGE_HOLE_RADIUS) }
         }
         holes = deadEnds.map { Hole(it.x + 0.5f, it.y + 0.5f, HOLE_RADIUS) } + edges
+        val free = (links.keys - start - exit).filter { c -> holes.none { it.x.toInt() == c.x && it.y.toInt() == c.y } }.shuffled(random)
+        stars = buildList {
+            repeat(3) {
+                // Each star goes as far as possible from the start and the other stars.
+                val others = this + start + exit
+                (free - this).take(12).maxByOrNull { c -> others.minOf { abs(it.x - c.x) + abs(it.y - c.y) } }?.let { add(it) }
+            }
+        }
         walls = buildList {
             val w = cols.toFloat()
             val h = rows.toFloat()
@@ -128,17 +140,24 @@ enum class Difficulty(val label: String, val about: String) {
     HARD("Hard", "Huge mazes full of wrong turns and holes."),
     DYNAMIC("Dynamic", "Starts easy and gets harder with every level you beat.");
 
-    fun steps(level: Int) = when (this) {
+    /** Only dynamic gets easier with [ease]. */
+    fun steps(level: Int, ease: Int = 0) = when (this) {
         EASY -> 0
         MEDIUM -> 5
         HARD -> 14
-        DYNAMIC -> level - 1
+        DYNAMIC -> max(level - 1 - ease, 0)
     }
 }
 
+enum class Mode(val label: String, val about: String) {
+    DEFAULT("Default", "Roll to the exit."),
+    TIMED("Timed", "Reach the exit before the time runs out."),
+    STARS("3 stars", "Collect all 3 stars to open the exit."),
+}
+
 /** Every step up is bigger and more misleading, with more channels and holes. */
-fun mazeFor(difficulty: Difficulty, level: Int, random: Random): Maze {
-    val harder = difficulty.steps(level)
+fun mazeFor(difficulty: Difficulty, level: Int, random: Random, ease: Int = 0): Maze {
+    val harder = difficulty.steps(level, ease)
     // Beyond 15 x 22 the ball would be too small to follow, so only the holes and channels increase.
     val cols = min(7 + harder / 2, 15)
     val rows = min(10 + (harder + 1) / 2, 22)
@@ -149,7 +168,7 @@ fun mazeFor(difficulty: Difficulty, level: Int, random: Random): Maze {
     }.maxBy { it.confusion() }
 }
 
-enum class Event { WALL, FELL, WON }
+enum class Event { WALL, FELL, STAR, TIME_UP, WON }
 
 /** A knock against a wall, kept for a moment so that it can be drawn. */
 class Hit(val x: Float, val y: Float, val at: Float, val strength: Float)
@@ -174,7 +193,21 @@ const val CENTRE_Y = 2.04f
 /** Rolling up means tipping the screen out of sight, so upward tilts count for more. */
 fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 1.6f else tiltY
 
-class Game(val maze: Maze, val difficulty: Difficulty = Difficulty.DYNAMIC, val level: Int = 1) {
+class Game(
+    val maze: Maze,
+    val difficulty: Difficulty = Difficulty.DYNAMIC,
+    val level: Int = 1,
+    val mode: Mode = Mode.DEFAULT,
+) {
+    /** Seconds allowed in the timed mode; longer ways get more. */
+    val limit = 10f + (maze.pathFrom(maze.start).size - 1)
+
+    /** Stars already collected, with the moment each was reached. */
+    val collected = LinkedHashMap<Cell, Float>()
+    val exitOpen get() = mode != Mode.STARS || collected.size == maze.stars.size
+    var timeUp = false; private set
+    val over get() = won || timeUp
+
     var x = 0f; private set
     var y = 0f; private set
     var vx = 0f; private set
@@ -207,8 +240,14 @@ class Game(val maze: Maze, val difficulty: Difficulty = Difficulty.DYNAMIC, val 
         val dt = min(seconds, 0.05f)
         clock += dt
         while (hits.isNotEmpty() && clock - hits.first().at > 0.5f) hits.removeFirst()
-        if (won) return null
+        if (over) return null
         time += dt
+        if (mode == Mode.TIMED && time >= limit) {
+            time = limit
+            timeUp = true
+            caughtAt = clock
+            return Event.TIME_UP
+        }
         if (hole != null) {
             if (clock - caughtAt >= FALL_SECONDS) respawn()
             return null
@@ -242,13 +281,25 @@ class Game(val maze: Maze, val difficulty: Difficulty = Difficulty.DYNAMIC, val 
                 caughtAt = clock
                 return Event.FELL
             }
-            if (near(maze.exit, 0.3f)) {
+            if (mode == Mode.STARS) maze.stars.firstOrNull { it !in collected && near(it, 0.4f) }?.let {
+                collected[it] = clock
+                return Event.STAR
+            }
+            if (exitOpen && near(maze.exit, 0.3f)) {
                 won = true
                 caughtAt = clock
                 return Event.WON
             }
         }
         return event
+    }
+
+    /** 0 to 1. In the stars mode each star is a quarter, and the way to the exit is the last one. */
+    fun progress(): Float = when {
+        won -> 1f
+        mode != Mode.STARS -> maze.progress(x, y)
+        exitOpen -> 0.75f + 0.25f * maze.progress(x, y)
+        else -> collected.size * 0.25f
     }
 
     private fun near(c: Cell, distance: Float) = hypot(x - c.x - 0.5f, y - c.y - 0.5f) < distance

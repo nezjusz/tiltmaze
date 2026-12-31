@@ -13,14 +13,19 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -32,12 +37,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -51,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -61,7 +69,20 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
+// From the Android guidelines: quick to react, then slowing down.
+private val PeekEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+
 private const val EXIT_PATH_SIZE = 256f
+private val STAR_COLOUR = Color(0xFFE8A200) // Gold, readable on light and dark boards.
+private val STAR = Path().apply {
+    val middle = EXIT_PATH_SIZE / 2
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) middle else middle * 0.48f
+        val a = (i * 36 - 90) * PI.toFloat() / 180f
+        if (i == 0) moveTo(middle + r * cos(a), middle + r * sin(a)) else lineTo(middle + r * cos(a), middle + r * sin(a))
+    }
+    close()
+}
 
 private enum class Screen { HOME, PLAY, SETTINGS, STATS }
 
@@ -113,6 +134,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val (ms, strength) = when (event) {
             Event.WALL -> 14L to (30 + impact * 18).toInt().coerceAtMost(255)
             Event.FELL -> 220L to 255
+            Event.STAR -> 45L to 200
+            Event.TIME_UP -> 350L to 255
             Event.WON -> 90L to 180
         }
         vibrate(ms, strength)
@@ -137,7 +160,7 @@ private fun AppTheme(content: @Composable () -> Unit) {
 
 private fun newGame(store: Store): Game {
     val level = store.stats.beaten(store.difficulty) + 1
-    return Game(mazeFor(store.difficulty, level, Random.Default), store.difficulty, level)
+    return Game(mazeFor(store.difficulty, level, Random.Default, store.stats.ease), store.difficulty, level, store.mode)
 }
 
 @Composable
@@ -154,35 +177,90 @@ private fun App(
     // Kept here, so that leaving a maze pauses it.
     var game by remember { mutableStateOf(newGame(store)) }
     val home = { screen = Screen.HOME }
-    val current = game.difficulty == store.difficulty && game.level == store.stats.beaten(store.difficulty) + 1
-    BackHandler(screen != Screen.HOME, home)
+    val current = game.difficulty == store.difficulty && game.mode == store.mode && game.level == store.stats.beaten(store.difficulty) + 1
+    val shownState = remember { SeekableTransitionState(screen) }
+    val transition = rememberTransition(shownState, label = "screen")
+    val scope = rememberCoroutineScope()
+
+    // Predictive back: while the gesture is held, the screen shrinks and shows the home screen behind it.
+    val peek = remember { Animatable(0f) }
+    var peekSide by remember { mutableFloatStateOf(1f) }
+    var peeking by remember { mutableStateOf(false) }
+    PredictiveBackHandler(screen != Screen.HOME) { events ->
+        try {
+            events.collect {
+                if (!peeking) {
+                    peeking = true
+                    shownState.seekTo(0f, Screen.HOME)
+                }
+                peekSide = if (it.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                peek.snapTo(PeekEasing.transform(it.progress))
+            }
+            screen = Screen.HOME
+        } catch (cancelled: CancellationException) {
+            scope.launch {
+                peek.animateTo(0f)
+                shownState.snapTo(screen)
+            }
+            throw cancelled
+        } finally {
+            peeking = false
+        }
+    }
+    LaunchedEffect(screen) {
+        if (screen != Screen.HOME) peek.snapTo(0f)
+        shownState.animateTo(screen)
+        peek.snapTo(0f)
+    }
     LaunchedEffect(screen) { keepScreenOn(screen == Screen.PLAY) }
     val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        AnimatedContent(
-            screen,
-            transitionSpec = { (fadeIn() + scaleIn(spring, 0.9f)) togetherWith fadeOut() },
-            label = "screen",
+        transition.AnimatedContent(
+            transitionSpec = {
+                if (targetState == Screen.HOME) {
+                    // Home waits behind, and the screen on top goes away.
+                    (EnterTransition.None togetherWith fadeOut(tween(200)) + scaleOut(tween(200), 0.85f))
+                        .apply { targetContentZIndex = 0f }
+                } else {
+                    (fadeIn() + scaleIn(spring, 0.9f) togetherWith fadeOut()).apply { targetContentZIndex = 1f }
+                }
+            },
         ) { shown ->
+            Surface(
+                Modifier.fillMaxSize().graphicsLayer {
+                    if (shown == Screen.HOME) return@graphicsLayer
+                    val p = peek.value
+                    scaleX = 1f - 0.1f * p
+                    scaleY = 1f - 0.1f * p
+                    translationX = peekSide * p * (size.width / 20f - 8.dp.toPx())
+                    shape = RoundedCornerShape(32.dp * (p * 4f).coerceAtMost(1f))
+                    clip = p > 0f
+                },
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
             when (shown) {
                 Screen.HOME -> HomeScreen(
                     streak = store.stats.streakOn(today()),
                     playedToday = store.stats.playedOn(today()),
-                    canContinue = current && !game.won && game.time > 0f,
+                    canContinue = current && !game.over && game.time > 0f,
                     play = {
-                        if (!current || game.won) game = newGame(store)
+                        if (!current || game.over) game = newGame(store)
                         screen = Screen.PLAY
                     },
                     settings = { screen = Screen.SETTINGS },
                     stats = { screen = Screen.STATS },
                 )
-                Screen.PLAY -> MazeScreen(game, { game = it }, store, active && screen == Screen.PLAY, hasSensor, tilt, buzz, home)
+                Screen.PLAY -> MazeScreen(game, { game = it }, store, active && screen == Screen.PLAY && !peeking, hasSensor, tilt, buzz, home)
                 Screen.SETTINGS -> SettingsScreen(store, vibrate, home)
                 Screen.STATS -> StatsScreen(store, home)
+            }
             }
         }
     }
 }
+
+/** Time played, or time left in the timed mode. */
+private fun shownTenths(game: Game) = ((if (game.mode == Mode.TIMED) game.limit - game.time else game.time) * 10).toInt()
 
 @Composable
 private fun MazeScreen(
@@ -196,17 +274,25 @@ private fun MazeScreen(
     home: () -> Unit,
 ) {
     var frame by remember { mutableLongStateOf(0L) } // Changes every frame; read only while drawing.
-    var tenths by remember { mutableIntStateOf((game.time * 10).toInt()) }
+    var tenths by remember { mutableIntStateOf(shownTenths(game)) }
     var falls by remember { mutableIntStateOf(game.falls) }
     var won by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(game.maze.progress(game.x, game.y)) }
+    var timeUp by remember { mutableStateOf(false) }
+    var stars by remember { mutableIntStateOf(game.collected.size) }
+    var easier by remember { mutableStateOf(false) } // The next maze should be an easier one.
+    var eased by remember { mutableStateOf(false) } // This maze is that easier one.
+    var progress by remember { mutableFloatStateOf(game.progress()) }
     var lean by remember { mutableStateOf(Offset.Zero) } // Smoothed tilt, for drawing.
     var drag by remember { mutableStateOf<Offset?>(null) }
 
     fun play(next: Game) {
+        eased = easier && next.maze !== game.maze
+        easier = false
         setGame(next)
-        tenths = 0; falls = 0; won = false
+        tenths = shownTenths(next); falls = 0; stars = 0; won = false; timeUp = false
     }
+
+    fun again() = Game(game.maze, game.difficulty, game.level, game.mode)
 
     val fallsPop = remember { Animatable(1f) }
     val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -219,6 +305,10 @@ private fun MazeScreen(
         var last = 0L
         var lastBump = 0L
         while (true) withFrameNanos { now ->
+            if (easier && !game.over && game.hole == null) {
+                play(newGame(store)) // The ball is back at the start anyway, so nothing is lost.
+                return@withFrameNanos
+            }
             if (last != 0L) {
                 val pull = drag ?: tilt().let { Offset(it.x, easierUp(it.y)) * store.sensitivity }
                 lean += (pull - lean) * 0.15f
@@ -228,16 +318,22 @@ private fun MazeScreen(
                     if (now - lastBump > 120_000_000L) { buzz(event, game.lastImpact); lastBump = now }
                 } else if (event != null) {
                     buzz(event, 0f)
-                    store.saveStats(
-                        if (event == Event.FELL) store.stats.withFall()
-                        else store.stats.withFinish(game.difficulty, (game.time * 10).toInt(), game.level).withDay(today())
-                    )
+                    val before = store.stats
+                    when (event) {
+                        Event.FELL -> store.saveStats(before.withFall().withLoss(game))
+                        Event.TIME_UP -> store.saveStats(before.withLoss(game))
+                        Event.WON -> store.saveStats(before.withWin(game).withDay(today()))
+                        else -> Unit
+                    }
+                    if (store.stats.ease > before.ease) easier = true
                 }
-                tenths = (game.time * 10).toInt()
+                tenths = shownTenths(game)
+                stars = game.collected.size
+                timeUp = game.timeUp
                 falls = game.falls
                 won = game.won && game.clock - game.caughtAt > WIN_SECONDS
                 // Glides towards the real value at any frame rate, also after a fall or a new maze.
-                val target = if (game.won) 1f else game.maze.progress(game.x, game.y)
+                val target = game.progress()
                 progress += (target - progress) * (1f - exp(-5f * (now - last) / 1e9f))
             }
             last = now
@@ -251,11 +347,12 @@ private fun MazeScreen(
                 TopIcon(R.drawable.ic_home, "Home", home)
                 Text("Levels beaten: ${store.stats.beaten(game.difficulty)}", Modifier.weight(1f), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMediumEmphasized)
-                TopIcon(R.drawable.ic_restart, "Restart") { play(Game(game.maze, game.difficulty, game.level)) }
+                TopIcon(R.drawable.ic_restart, "Restart") { play(again()) }
                 TopIcon(R.drawable.ic_new_maze, "New maze") { play(newGame(store)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text(clock(tenths), Modifier.weight(1f), style = MaterialTheme.typography.displaySmallEmphasized)
+                Text(clock(tenths), Modifier.weight(1f), style = MaterialTheme.typography.displaySmallEmphasized,
+                    color = if (game.mode == Mode.TIMED && tenths < 100) MaterialTheme.colorScheme.error else Color.Unspecified)
                 Text("Falls: $falls", Modifier.graphicsLayer { scaleX = fallsPop.value; scaleY = fallsPop.value }, style = MaterialTheme.typography.titleLargeEmphasized,
                     color = MaterialTheme.colorScheme.tertiary)
             }
@@ -271,11 +368,19 @@ private fun MazeScreen(
                     Board(game, { frame }, { lean }, { drag = it })
                 }
             }
-            Text(if (hasSensor) "Tilt to roll. Steeper is faster!" else "Drag on the maze to roll",
+            val hint = when {
+                eased -> "Here is a slightly easier maze"
+                game.mode == Mode.STARS && game.exitOpen && stars > 0 -> "The exit is open!"
+                game.mode == Mode.STARS -> "Stars: $stars of ${game.maze.stars.size}"
+                game.mode == Mode.TIMED -> "Reach the exit in time!"
+                hasSensor -> "Tilt to roll. Steeper is faster!"
+                else -> "Drag on the maze to roll"
+            }
+            Text(hint,
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         AnimatedVisibility(
-            won, Modifier.align(Alignment.Center),
+            won || timeUp, Modifier.align(Alignment.Center),
             enter = scaleIn(MaterialTheme.motionScheme.slowSpatialSpec()) + fadeIn(),
             exit = scaleOut() + fadeOut(),
         ) {
@@ -283,12 +388,20 @@ private fun MazeScreen(
                 shadowElevation = 8.dp) {
                 Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WinBadge()
-                    Text("You made it!", style = MaterialTheme.typography.displaySmallEmphasized)
-                    Text("Level ${game.level} beaten", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Text("Streak: ${days(store.stats.streakOn(today()))}", style = MaterialTheme.typography.titleMediumEmphasized)
-                    Text("${clock(tenths)}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Button(onClick = { play(newGame(store)) }, shapes = ButtonDefaults.shapes()) { Text("Next level") }
+                    if (game.timeUp) {
+                        Text("Time's up!", style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text("Level ${game.level}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Button(onClick = { play(if (easier) newGame(store) else again()) }, shapes = ButtonDefaults.shapes()) {
+                            Text(if (easier) "Try an easier maze" else "Try again")
+                        }
+                    } else {
+                        WinBadge()
+                        Text("You made it!", style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text("Level ${game.level} beaten", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text("Streak: ${days(store.stats.streakOn(today()))}", style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text("${clock((game.time * 10).toInt())}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Button(onClick = { play(newGame(store)) }, shapes = ButtonDefaults.shapes()) { Text("Next level") }
+                    }
                     TextButton(onClick = home) { Text("Home") }
                 }
             }
@@ -388,13 +501,28 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
         val goal = at(maze.exit.x + 0.5f, maze.exit.y + 0.5f)
         translate(goal.x - span / 2, goal.y - span / 2) {
             rotate(clock * 40f % 360f + winning * 180f, Offset(span / 2, span / 2)) {
-                scale(span / EXIT_PATH_SIZE, span / EXIT_PATH_SIZE, Offset.Zero) { drawPath(exitShape, colors.tertiary) }
+                scale(span / EXIT_PATH_SIZE, span / EXIT_PATH_SIZE, Offset.Zero) { drawPath(exitShape, if (game.exitOpen) colors.tertiary else colors.outlineVariant) }
             }
         }
         if (winning > 0f) for (i in 0 until 12) {
             val a = i * PI.toFloat() / 6f
             drawCircle(if (i % 2 == 0) colors.primary else colors.tertiary, 0.11f * (1f - winning) * cell,
                 goal + Offset(cos(a), sin(a)) * (winning * 1.6f * cell))
+        }
+
+        // Stars twinkle; a collected one swells and fades away.
+        if (game.mode == Mode.STARS) maze.stars.forEachIndexed { i, star ->
+            val since = game.collected[star]?.let { (clock - it) / 0.4f } ?: 0f
+            if (since >= 1f) return@forEachIndexed
+            val width = 0.62f * cell * overshoot((clock - 0.5f - i * 0.15f) / 0.4f) * (1f + 0.07f * sin(clock * 5f + i) + since)
+            val middle = at(star.x + 0.5f, star.y + 0.5f)
+            translate(middle.x - width / 2, middle.y - width / 2) {
+                rotate(12f * sin(clock * 2f + i) + since * 90f, Offset(width / 2, width / 2)) {
+                    scale(width / EXIT_PATH_SIZE, width / EXIT_PATH_SIZE, Offset.Zero) {
+                        drawPath(STAR, STAR_COLOUR, alpha = 1f - since)
+                    }
+                }
+            }
         }
 
         // Walls grow outwards from the start corner.

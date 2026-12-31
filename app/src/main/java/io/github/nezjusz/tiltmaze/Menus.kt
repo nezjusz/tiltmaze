@@ -82,27 +82,40 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
 }
 
 @Composable
+private fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, choose: (Int, T) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        options.forEachIndexed { i, option ->
+            ToggleButton(
+                checked = option == chosen,
+                onCheckedChange = { choose(i, option) },
+                modifier = Modifier.weight(1f),
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) { Text(label(option), maxLines = 1) }
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, back: () -> Unit) = Page("Settings", back) {
     Panel {
+        Text("Game mode", style = MaterialTheme.typography.titleLargeEmphasized)
+        Choice(Mode.entries, store.mode, { it.label }) { i, mode ->
+            store.chooseMode(mode)
+            vibrate(20L + 10L * i, 100 + 60 * i)
+        }
+        Text(store.mode.about, style = MaterialTheme.typography.bodyMedium)
+    }
+    Panel {
         Text("Difficulty", style = MaterialTheme.typography.titleLargeEmphasized)
-        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            Difficulty.entries.forEachIndexed { i, difficulty ->
-                ToggleButton(
-                    checked = store.difficulty == difficulty,
-                    onCheckedChange = {
-                        store.chooseDifficulty(difficulty)
-                        // A harder choice gives a longer, stronger buzz.
-                        vibrate(15L + 10L * i, 70 + 60 * i)
-                    },
-                    modifier = Modifier.weight(1f),
-                    shapes = when (i) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        Difficulty.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                ) { Text(difficulty.label, maxLines = 1) }
-            }
+        Choice(Difficulty.entries, store.difficulty, { it.label }) { i, difficulty ->
+            store.chooseDifficulty(difficulty)
+            // A harder choice gives a longer, stronger buzz.
+            vibrate(15L + 10L * i, 70 + 60 * i)
         }
         Text(store.difficulty.about, style = MaterialTheme.typography.bodyMedium)
     }

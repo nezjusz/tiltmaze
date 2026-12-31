@@ -12,6 +12,8 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     val streak: Int = 0,
     val longestStreak: Int = 0,
     val lastDay: Long = 0,
+    val lossesInRow: Int = 0,
+    val ease: Int = 0,
 ) {
     /** How many levels have been beaten with this difficulty. */
     fun beaten(difficulty: Difficulty) = levels[difficulty] ?: 0
@@ -27,13 +29,30 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     }
 
     fun withFall() = copy(falls = falls + 1)
-    fun withFinish(difficulty: Difficulty, time: Int, level: Int) = copy(
-        finished = finished + 1,
-        tenths = tenths + time,
-        best = best + (difficulty to minOf(time, best[difficulty] ?: time)),
-        // Beating an old level again does not count.
-        levels = if (level == beaten(difficulty) + 1) levels + (difficulty to level) else levels,
-    )
+    /** Every third loss in a row makes the dynamic difficulty one step easier. */
+    fun withLoss(game: Game): Stats {
+        if (game.difficulty != Difficulty.DYNAMIC) return this
+        val losses = lossesInRow + 1
+        return if (losses >= 3 && ease < beaten(Difficulty.DYNAMIC)) copy(lossesInRow = 0, ease = ease + 1)
+        else copy(lossesInRow = losses)
+    }
+
+    fun withWin(game: Game): Stats {
+        val time = (game.time * 10).toInt()
+        val d = game.difficulty
+        val dynamic = d == Difficulty.DYNAMIC
+        return copy(
+            finished = finished + 1,
+            tenths = tenths + time,
+            // Collecting stars takes longer, so those times are not compared.
+            best = if (game.mode == Mode.STARS) best else best + (d to minOf(time, best[d] ?: time)),
+            // Beating an old level again does not count.
+            levels = if (game.level == beaten(d) + 1) levels + (d to game.level) else levels,
+            lossesInRow = if (dynamic) 0 else lossesInRow,
+            // A win without a fall takes back one step of help.
+            ease = if (dynamic && game.falls == 0) maxOf(ease - 1, 0) else ease,
+        )
+    }
 }
 
 /** The calendar day on this phone. */
@@ -54,6 +73,8 @@ class Store(context: Context) {
 
     var difficulty by mutableStateOf(Difficulty.entries.firstOrNull { it.name == prefs.getString("difficulty", null) } ?: Difficulty.DYNAMIC)
         private set
+    var mode by mutableStateOf(Mode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: Mode.DEFAULT)
+        private set
     var sensitivity by mutableStateOf(prefs.getFloat("sensitivity", 1f))
         private set
     var vibration by mutableStateOf(prefs.getBoolean("vibration", true))
@@ -64,11 +85,13 @@ class Store(context: Context) {
             Difficulty.entries.filter { prefs.contains("fastest_$it") }.associateWith { prefs.getInt("fastest_$it", 0) },
             Difficulty.entries.filter { prefs.contains("levels_$it") }.associateWith { prefs.getInt("levels_$it", 0) },
             prefs.getInt("streak", 0), prefs.getInt("longest_streak", 0), prefs.getLong("last_day", 0),
+            prefs.getInt("losses_in_row", 0), prefs.getInt("ease", 0),
         )
     )
         private set
 
     fun chooseDifficulty(value: Difficulty) { difficulty = value; prefs.edit().putString("difficulty", value.name).apply() }
+    fun chooseMode(value: Mode) { mode = value; prefs.edit().putString("mode", value.name).apply() }
     fun chooseSensitivity(value: Float) { sensitivity = value; prefs.edit().putFloat("sensitivity", value).apply() }
     fun chooseVibration(value: Boolean) { vibration = value; prefs.edit().putBoolean("vibration", value).apply() }
 
@@ -81,6 +104,8 @@ class Store(context: Context) {
             putInt("streak", value.streak)
             putInt("longest_streak", value.longestStreak)
             putLong("last_day", value.lastDay)
+            putInt("losses_in_row", value.lossesInRow)
+            putInt("ease", value.ease)
             for (s in Difficulty.entries) {
                 value.best[s]?.let { putInt("fastest_$s", it) } ?: remove("fastest_$s")
                 value.levels[s]?.let { putInt("levels_$s", it) } ?: remove("levels_$s")

@@ -83,10 +83,74 @@ class GameTest {
         assertEquals(0f, easierUp(0f), 0f)
     }
 
-    @Test fun statsKeepTheBestTimePerSize() {
-        val s = Stats().withFall().withFinish(Difficulty.EASY, 90, 1).withFinish(Difficulty.EASY, 120, 1).withFinish(Difficulty.HARD, 300, 1)
-        assertEquals(Stats(3, 1, 510, mapOf(Difficulty.EASY to 90, Difficulty.HARD to 300), mapOf(Difficulty.EASY to 1, Difficulty.HARD to 1)), s)
-        assertEquals(2, s.withFinish(Difficulty.EASY, 200, 2).beaten(Difficulty.EASY))
+    /** Steers through the stars, if any, and then to the exit. */
+    private fun steer(g: Game, seconds: Int = 600) {
+        var i = 0
+        while (!g.over && i++ < seconds * 60) {
+            val here = Cell(g.x.toInt(), g.y.toInt())
+            val goal = if (g.mode == Mode.STARS) g.maze.stars.firstOrNull { it !in g.collected } ?: g.maze.exit else g.maze.exit
+            val from = hashMapOf(goal to goal)
+            val queue = ArrayDeque(listOf(goal))
+            while (here !in from) {
+                val c = queue.removeFirst()
+                for (n in listOf(Cell(c.x + 1, c.y), Cell(c.x - 1, c.y), Cell(c.x, c.y + 1), Cell(c.x, c.y - 1)))
+                    if (g.maze.open(c, n) && n !in from) { from[n] = c; queue += n }
+            }
+            val t = from.getValue(here)
+            g.step(1 / 60f, (t.x + 0.5f - g.x) * 12 - g.vx * 8, (t.y + 0.5f - g.y) * 12 - g.vy * 8)
+        }
+    }
+
+    @Test fun starsCanAlwaysBeCollected() {
+        for (d in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) for (seed in 1..15) {
+            val g = Game(mazeFor(d, 1, Random(seed)), d, 1, Mode.STARS)
+            assertEquals(3, g.maze.stars.toSet().size)
+            assertFalse(g.exitOpen)
+            steer(g)
+            assertTrue("$d seed $seed", g.won && g.collected.size == 3)
+        }
+    }
+
+    @Test fun timedModeCanBeWonAndLost() {
+        for (d in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) for (seed in 1..15) {
+            val g = Game(mazeFor(d, 1, Random(seed)), d, 1, Mode.TIMED)
+            steer(g)
+            assertTrue("$d seed $seed", g.won)
+        }
+        val idle = Game(mazeFor(Difficulty.EASY, 1, Random(1)), Difficulty.EASY, 1, Mode.TIMED)
+        repeat(60 * 200) { idle.step(1 / 60f, 0f, 0f) }
+        assertTrue(idle.timeUp && !idle.won)
+        assertEquals(idle.limit, idle.time, 0f)
+    }
+
+    private fun wonGame(d: Difficulty, level: Int, mode: Mode = Mode.DEFAULT) = Game(Maze(7, 10, Random(level)), d, level, mode).also { steer(it) }
+
+    @Test fun statsKeepTheBestTimeAndLevels() {
+        val first = wonGame(Difficulty.EASY, 1)
+        val s = Stats().withFall().withWin(first).withWin(first).withWin(wonGame(Difficulty.HARD, 1))
+        assertEquals(3, s.finished)
+        assertEquals(1, s.beaten(Difficulty.EASY)) // The same level counts once.
+        assertEquals(1, s.beaten(Difficulty.HARD))
+        assertEquals((first.time * 10).toInt(), s.best[Difficulty.EASY])
+        assertEquals(2, s.withWin(wonGame(Difficulty.EASY, 2)).beaten(Difficulty.EASY))
+        assertNull(Stats().withWin(wonGame(Difficulty.EASY, 1, Mode.STARS)).best[Difficulty.EASY])
+    }
+
+    @Test fun dynamicEasesOffAfterThreeLossesInARow() {
+        val d = Difficulty.DYNAMIC
+        val g = Game(Maze(7, 10, Random(1)), d, 6)
+        val s = Stats(levels = mapOf(d to 5))
+        val two = s.withLoss(g).withLoss(g)
+        assertEquals(0, two.ease)
+        assertEquals(1, two.withLoss(g).ease)
+        assertEquals(4, d.steps(6, 1))
+        assertEquals(5, two.withLoss(g).beaten(d)) // Levels are never lost.
+        val won = wonGame(d, 6)
+        assertEquals(0, two.withWin(won).lossesInRow)
+        if (won.falls == 0) assertEquals(0, two.withLoss(g).withWin(won).ease)
+        // Nothing is easier than level 1, and the fixed difficulties never change.
+        assertEquals(0, Stats().withLoss(g).withLoss(g).withLoss(g).ease)
+        assertEquals(s, s.withLoss(Game(g.maze, Difficulty.HARD, 1)))
     }
 
     @Test fun progressMovesWithoutJumps() {
