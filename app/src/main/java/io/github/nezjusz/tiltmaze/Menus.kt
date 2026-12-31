@@ -101,7 +101,27 @@ private fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, choose
 }
 
 @Composable
-fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, back: () -> Unit) = Page("Settings", back) {
+private fun SwitchPanel(label: String, on: Boolean, about: String? = null, change: (Boolean) -> Unit) {
+    Panel(Modifier.toggleable(on, role = Role.Switch, onValueChange = change)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
+            Switch(on, onCheckedChange = null)
+        }
+        if (about != null) Text(about, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun ReminderQuestion(answer: (Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { answer(false) },
+    title = { Text("Keep your streak going?") },
+    text = { Text("Get one reminder in the evening on days when you have not beaten a level yet.") },
+    confirmButton = { TextButton({ answer(true) }) { Text("Yes, remind me") } },
+    dismissButton = { TextButton({ answer(false) }) { Text("No thanks") } },
+)
+
+@Composable
+fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Boolean) -> Unit, back: () -> Unit) = Page("Settings", back) {
     Panel {
         Text("Game mode", style = MaterialTheme.typography.titleLargeEmphasized)
         Choice(Mode.entries, store.mode, { it.label }) { i, mode ->
@@ -132,14 +152,13 @@ fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, back: () -> Unit)
         }, onValueChangeFinished = { store.chooseSensitivity(value) }, valueRange = 0.5f..1.5f, steps = 9)
         Text("${(value * 100 + 0.5f).toInt()}%", style = MaterialTheme.typography.bodyMedium)
     }
-    Panel(Modifier.toggleable(store.vibration, role = Role.Switch, onValueChange = {
+    SwitchPanel("Vibration", store.vibration) {
         store.chooseVibration(it)
         vibrate(30, 160) // Felt only when switching it on.
-    })) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Vibration", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
-            Switch(store.vibration, onCheckedChange = null)
-        }
+    }
+    SwitchPanel("Streak reminders", store.reminders, "One in the evening, if you have not beaten a level that day.") {
+        setReminders(it)
+        vibrate(20, 120)
     }
 }
 

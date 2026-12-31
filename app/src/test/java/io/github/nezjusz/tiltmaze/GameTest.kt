@@ -226,4 +226,11 @@ class GameTest {
         assertEquals(listOf(7 to 10, 9 to 13, 14 to 17), sizes)
         assertEquals(Difficulty.EASY.steps(1), Difficulty.DYNAMIC.steps(1))
     }
+
+    @Test fun reminderComesTheSameEveningOrTheNext() {
+        val noon = java.time.ZonedDateTime.parse("2026-12-31T12:00:00+01:00[Europe/Warsaw]")
+        assertEquals("2026-12-31T19:00", nextReminder(noon).toLocalDateTime().toString())
+        assertEquals("2027-01-01T19:00", nextReminder(noon.withHour(19)).toLocalDateTime().toString())
+        assertEquals("2027-01-01T19:00", nextReminder(noon.withHour(23)).toLocalDateTime().toString())
+    }
 }

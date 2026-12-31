@@ -3,6 +3,7 @@
 package io.github.nezjusz.tiltmaze
 
 import android.content.Context
+import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -11,12 +12,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -84,6 +87,8 @@ private val STAR = Path().apply {
     close()
 }
 
+private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
 private enum class Screen { HOME, PLAY, SETTINGS, STATS }
 
 class MainActivity : ComponentActivity(), SensorEventListener {
@@ -99,12 +104,37 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private val store by lazy { Store(applicationContext) }
     private var active by mutableStateOf(false)
 
+    private var fromSettings = false
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) turnOnReminders()
+        // After two refusals Android stops asking, so the switch opens the system settings instead.
+        else if (fromSettings && !shouldShowRequestPermissionRationale(NOTIFICATIONS)) openNotificationSettings()
+    }
+
+    private fun turnOnReminders() {
+        store.chooseReminders(true)
+        Reminders.update(this, true)
+    }
+
+    private fun openNotificationSettings() = startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
+    private fun setReminders(on: Boolean, inSettings: Boolean) {
+        fromSettings = inSettings
+        when {
+            !on -> { store.chooseReminders(false); Reminders.update(this, false) }
+            Reminders.allowed(this) -> turnOnReminders()
+            Build.VERSION.SDK_INT >= 33 -> askPermission.launch(NOTIFICATIONS)
+            else -> openNotificationSettings()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             AppTheme {
-                App(store, active, sensor != null, { tilt }, ::buzz, ::vibrate) { on ->
+                App(store, active, sensor != null, { tilt }, ::buzz, ::vibrate, ::setReminders) { on ->
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (on) window.addFlags(flag) else window.clearFlags(flag)
                 }
@@ -116,6 +146,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         super.onResume()
         sensor?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         active = true
+        Reminders.hide(this)
+        // Notifications may have been switched off in the system settings.
+        if (store.reminders) Reminders.allowed(this).let { if (!it) store.chooseReminders(false); Reminders.update(this, it) }
     }
 
     override fun onPause() {
@@ -171,12 +204,19 @@ private fun App(
     tilt: () -> Offset,
     buzz: (Event, Float) -> Unit,
     vibrate: (Long, Int) -> Unit,
+    setReminders: (Boolean, Boolean) -> Unit,
     keepScreenOn: (Boolean) -> Unit,
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     // Kept here, so that leaving a maze pauses it.
     var game by remember { mutableStateOf(newGame(store)) }
     val home = { screen = Screen.HOME }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (asking) ReminderQuestion { yes ->
+        asking = false
+        store.rememberAsked()
+        if (yes) setReminders(true, false)
+    }
     val current = game.difficulty == store.difficulty && game.mode == store.mode && game.level == store.stats.beaten(store.difficulty) + 1
     val shownState = remember { SeekableTransitionState(screen) }
     val transition = rememberTransition(shownState, label = "screen")
@@ -250,8 +290,8 @@ private fun App(
                     settings = { screen = Screen.SETTINGS },
                     stats = { screen = Screen.STATS },
                 )
-                Screen.PLAY -> MazeScreen(game, { game = it }, store, active && screen == Screen.PLAY && !peeking, hasSensor, tilt, buzz, home)
-                Screen.SETTINGS -> SettingsScreen(store, vibrate, home)
+                Screen.PLAY -> MazeScreen(game, { game = it }, store, active && screen == Screen.PLAY && !peeking, hasSensor, tilt, buzz, home) { asking = !store.askedReminders && !store.reminders }
+                Screen.SETTINGS -> SettingsScreen(store, vibrate, { setReminders(it, true) }, home)
                 Screen.STATS -> StatsScreen(store, home)
             }
             }
@@ -272,6 +312,7 @@ private fun MazeScreen(
     tilt: () -> Offset,
     buzz: (Event, Float) -> Unit,
     home: () -> Unit,
+    celebrated: () -> Unit,
 ) {
     var frame by remember { mutableLongStateOf(0L) } // Changes every frame; read only while drawing.
     var tenths by remember { mutableIntStateOf(shownTenths(game)) }
@@ -298,6 +339,10 @@ private fun MazeScreen(
     val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     LaunchedEffect(falls) {
         if (falls > 0) { fallsPop.snapTo(1.6f); fallsPop.animateTo(1f, pop) }
+    }
+
+    LaunchedEffect(won) {
+        if (won) { delay(1800); celebrated() } // Lets the tick finish first.
     }
 
     LaunchedEffect(game, active) {

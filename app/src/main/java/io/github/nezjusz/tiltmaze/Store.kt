@@ -77,6 +77,10 @@ class Store(context: Context) {
         private set
     var sensitivity by mutableStateOf(prefs.getFloat("sensitivity", 1f))
         private set
+    var reminders by mutableStateOf(prefs.getBoolean("reminders", false))
+        private set
+    var askedReminders by mutableStateOf(prefs.getBoolean("asked_reminders", false))
+        private set
     var vibration by mutableStateOf(prefs.getBoolean("vibration", true))
         private set
     var stats by mutableStateOf(
@@ -93,6 +97,8 @@ class Store(context: Context) {
     fun chooseDifficulty(value: Difficulty) { difficulty = value; prefs.edit().putString("difficulty", value.name).apply() }
     fun chooseMode(value: Mode) { mode = value; prefs.edit().putString("mode", value.name).apply() }
     fun chooseSensitivity(value: Float) { sensitivity = value; prefs.edit().putFloat("sensitivity", value).apply() }
+    fun chooseReminders(value: Boolean) { reminders = value; prefs.edit().putBoolean("reminders", value).apply() }
+    fun rememberAsked() { askedReminders = true; prefs.edit().putBoolean("asked_reminders", true).apply() }
     fun chooseVibration(value: Boolean) { vibration = value; prefs.edit().putBoolean("vibration", value).apply() }
 
     fun saveStats(value: Stats) {

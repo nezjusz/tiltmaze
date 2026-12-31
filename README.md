@@ -32,7 +32,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 - Four difficulties: easy, medium, hard, and dynamic, where every level you beat makes the maze bigger, with more holes and more misleading side channels
 - Three game modes: default, timed, and collecting 3 stars to open the exit
 - Dynamic eases off if you lose three times in a row
-- Daily streaks for beating at least one level a day
+- Daily streaks for beating at least one level a day, with an optional evening reminder
 - Best time for each fixed difficulty, plus levels beaten and totals for mazes, falls and time
 - Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
 - Settings you can feel: the vibration grows with the sensitivity and difficulty you pick
