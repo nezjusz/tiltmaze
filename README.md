@@ -76,3 +76,7 @@ Everything is in `app/src/main/java/io/github/nezjusz/tiltmaze/`:
 | `Store.kt` | Saves settings and stats |
 
 Built with help from [Claude Code](https://claude.com/claude-code).
+
+## License
+
+[MIT](LICENSE)
