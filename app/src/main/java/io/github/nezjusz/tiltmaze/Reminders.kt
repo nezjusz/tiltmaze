@@ -47,15 +47,16 @@ object Reminders {
 
     @SuppressLint("MissingPermission") // Without the permission Android just does not show it.
     fun show(context: Context, streak: Int) {
+        Texts.load(context)
         manager(context).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Streak reminders", NotificationManager.IMPORTANCE_DEFAULT))
+            NotificationChannel(CHANNEL, t("reminders"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE)
         manager(context).notify(NOTIFICATION, Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_streak)
-            .setContentTitle("Keep your streak of ${days(streak)}")
-            .setContentText("Beat one level before midnight.")
+            .setContentTitle(t("notification_title", "days" to days(streak)))
+            .setContentText(t("notification_text"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build())
@@ -67,6 +68,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = Store(context.applicationContext)
         if (!store.reminders) return
+        store.settle()
         val streak = store.stats.streakOn(today())
         if (intent.action == null && streak > 0 && !store.stats.playedOn(today())) Reminders.show(context, streak)
         Reminders.update(context, true)

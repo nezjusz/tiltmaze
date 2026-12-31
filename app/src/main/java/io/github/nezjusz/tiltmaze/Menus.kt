@@ -21,10 +21,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import java.util.Locale
 
 @Composable
-fun HomeScreen(mode: Mode, chooseMode: (Mode) -> Unit, streak: Int, playedToday: Boolean, canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
+fun HomeScreen(mode: Mode, chooseMode: (Mode) -> Unit, progress: Stats, canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
     val turn = rememberInfiniteTransition(label = "logo").animateFloat(
         0f, 360f, infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "turn")
     Column(
@@ -33,26 +35,25 @@ fun HomeScreen(mode: Mode, chooseMode: (Mode) -> Unit, streak: Int, playedToday:
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Surface(Modifier.size(128.dp).graphicsLayer { rotationZ = turn.value },
+            Surface(Modifier.size(100.dp).graphicsLayer { rotationZ = turn.value },
                 shape = MaterialShapes.Cookie9Sided.toShape(), color = MaterialTheme.colorScheme.tertiaryContainer) {}
-            Surface(Modifier.size(48.dp), shape = MaterialShapes.Circle.toShape(), color = MaterialTheme.colorScheme.primary) {}
+            Surface(Modifier.size(37.dp), shape = MaterialShapes.Circle.toShape(), color = MaterialTheme.colorScheme.primary) {}
         }
         Text("Tilt Maze", style = MaterialTheme.typography.displayLargeEmphasized)
-        if (streak > 0) Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.tertiaryContainer) {
-            Text("Streak: ${days(streak)}" + if (playedToday) "" else ". Beat a level to keep it!",
-                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMediumEmphasized)
-        }
+        var calendar by remember { mutableStateOf(false) }
+        StreakPill(progress) { calendar = true }
+        if (calendar) StreakSheet(progress) { calendar = false }
         val large = ButtonDefaults.LargeContainerHeight
         Button(play, ButtonDefaults.shapesFor(large), Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = large),
             contentPadding = ButtonDefaults.contentPaddingFor(large)) {
-            Text(if (canContinue) "Continue" else "Play", style = ButtonDefaults.textStyleFor(large))
+            Text(if (canContinue) t("continue") else t("play"), style = ButtonDefaults.textStyleFor(large))
         }
         val medium = ButtonDefaults.MediumContainerHeight
         var choosing by remember { mutableStateOf(false) }
-        SecondButton("Mode: ${mode.label}", Modifier.widthIn(max = 360.dp).fillMaxWidth(), medium) { choosing = true }
+        SecondButton(t("mode", "mode" to mode.label), Modifier.widthIn(max = 360.dp).fillMaxWidth(), medium) { choosing = true }
         Row(Modifier.widthIn(max = 360.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SecondButton("Settings", Modifier.weight(1f), medium, settings)
-            SecondButton("Stats", Modifier.weight(1f), medium, stats)
+            SecondButton(t("settings"), Modifier.weight(1f), medium, settings)
+            SecondButton(t("stats"), Modifier.weight(1f), medium, stats)
         }
         if (choosing) ModeSheet(mode, { choosing = false }) { chooseMode(it); choosing = false }
     }
@@ -72,7 +73,7 @@ private fun ModeSheet(mode: Mode, close: () -> Unit, choose: (Mode) -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Game mode", Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(t("game_mode"), Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
             for (option in Mode.entries) {
                 val chosen = option == mode
                 val colors = MaterialTheme.colorScheme
@@ -101,7 +102,7 @@ fun TopIcon(icon: Int, description: String, onClick: () -> Unit) {
 @Composable
 private fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
-        TopIcon(R.drawable.ic_back, "Back", back)
+        TopIcon(R.drawable.ic_back, t("back"), back)
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, Modifier.padding(8.dp), style = MaterialTheme.typography.displaySmallEmphasized)
             content()
@@ -130,7 +131,7 @@ private fun <T> Choice(options: List<T>, chosen: T, label: (T) -> String, choose
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp),
-            ) { Text(label(option), maxLines = 1) }
+            ) { Text(label(option), maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 14.sp)) } // Shrinks long words to fit.
         }
     }
 }
@@ -149,16 +150,16 @@ private fun SwitchPanel(label: String, on: Boolean, about: String? = null, chang
 @Composable
 fun ReminderQuestion(answer: (Boolean) -> Unit) = AlertDialog(
     onDismissRequest = { answer(false) },
-    title = { Text("Keep your streak going?") },
-    text = { Text("Get one reminder in the evening on days when you have not beaten a level yet.") },
-    confirmButton = { TextButton({ answer(true) }) { Text("Yes, remind me") } },
-    dismissButton = { TextButton({ answer(false) }) { Text("No thanks") } },
+    title = { Text(t("reminder_question")) },
+    text = { Text(t("reminder_question_about")) },
+    confirmButton = { TextButton({ answer(true) }) { Text(t("reminder_yes")) } },
+    dismissButton = { TextButton({ answer(false) }) { Text(t("reminder_no")) } },
 )
 
 @Composable
-fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Boolean) -> Unit, back: () -> Unit) = Page("Settings", back) {
+fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Boolean) -> Unit, back: () -> Unit) = Page(t("settings"), back) {
     Panel {
-        Text("Difficulty", style = MaterialTheme.typography.titleLargeEmphasized)
+        Text(t("difficulty"), style = MaterialTheme.typography.titleLargeEmphasized)
         Choice(Difficulty.entries, store.difficulty, { it.label }) { i, difficulty ->
             store.chooseDifficulty(difficulty)
             // A harder choice gives a longer, stronger buzz.
@@ -167,7 +168,7 @@ fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Bo
         Text(store.difficulty.about, style = MaterialTheme.typography.bodyMedium)
     }
     Panel {
-        Text("Tilt sensitivity", style = MaterialTheme.typography.titleLargeEmphasized)
+        Text(t("sensitivity"), style = MaterialTheme.typography.titleLargeEmphasized)
         var value by remember { mutableFloatStateOf(store.sensitivity) }
         Slider(value, {
             if (it != value) {
@@ -179,43 +180,44 @@ fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Bo
         }, onValueChangeFinished = { store.chooseSensitivity(value) }, valueRange = 0.5f..1.5f, steps = 9)
         Text("${(value * 100 + 0.5f).toInt()}%", style = MaterialTheme.typography.bodyMedium)
     }
-    SwitchPanel("Vibration", store.vibration) {
+    SwitchPanel(t("vibration"), store.vibration) {
         store.chooseVibration(it)
         vibrate(30, 160) // Felt only when switching it on.
     }
-    SwitchPanel("Streak reminders", store.reminders, "One in the evening, if you have not beaten a level that day.") {
+    SwitchPanel(t("reminders"), store.reminders, t("reminders_about")) {
         setReminders(it)
         vibrate(20, 120)
     }
 }
 
 @Composable
-fun StatsScreen(store: Store, back: () -> Unit) = Page("Stats", back) {
+fun StatsScreen(store: Store, back: () -> Unit) = Page(t("stats"), back) {
     val stats = store.stats
     var asking by remember { mutableStateOf(false) }
     Panel {
-        Line("Daily streak", days(stats.streakOn(today())))
-        Line("Longest streak", days(stats.longestStreak))
-        Line("Mazes finished", "${stats.finished}")
-        Line("Falls", "${stats.falls}")
-        Line("Time in finished mazes", duration(stats.tenths))
+        Line(t("daily_streak"), days(stats.streakOn(today())))
+        Line(t("longest_streak"), days(stats.longestStreak))
+        Line(t("streak_freezes"), "${stats.settle(today()).freezes}")
+        Line(t("mazes_finished"), "${stats.finished}")
+        Line(t("falls"), "${stats.falls}")
+        Line(t("total_time"), duration(stats.tenths))
     }
     Panel {
-        Text("Levels beaten", style = MaterialTheme.typography.titleLargeEmphasized)
+        Text(t("levels_beaten"), style = MaterialTheme.typography.titleLargeEmphasized)
         for (it in Difficulty.entries) Line(it.label, "${stats.beaten(it)}")
     }
     Panel {
-        Text("Best times", style = MaterialTheme.typography.titleLargeEmphasized)
+        Text(t("best_times"), style = MaterialTheme.typography.titleLargeEmphasized)
         // Dynamic mazes differ too much for their times to be compared.
-        for (it in Difficulty.entries - Difficulty.DYNAMIC) Line(it.label, stats.best[it]?.let(::clock) ?: "None yet")
+        for (it in Difficulty.entries - Difficulty.DYNAMIC) Line(it.label, stats.best[it]?.let(::clock) ?: t("no_time"))
     }
-    TextButton({ asking = true }, enabled = stats != Stats()) { Text("Reset stats") }
+    TextButton({ asking = true }, enabled = stats != Stats()) { Text(t("reset_stats")) }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
-        title = { Text("Reset stats?") },
-        text = { Text("Your levels, streaks, best times and totals will be deleted.") },
-        confirmButton = { TextButton({ store.saveStats(Stats()); asking = false }) { Text("Reset") } },
-        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+        title = { Text(t("reset_question")) },
+        text = { Text(t("reset_about")) },
+        confirmButton = { TextButton({ store.saveStats(Stats()); asking = false }) { Text(t("reset")) } },
+        dismissButton = { TextButton({ asking = false }) { Text(t("cancel")) } },
     )
 }
 
@@ -225,9 +227,13 @@ private fun Line(label: String, value: String) = Row(Modifier.fillMaxWidth()) {
     Text(value, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
 }
 
-fun clock(tenths: Int): String = String.format(Locale.getDefault(), "%.1f s", tenths / 10f)
+fun clock(tenths: Int): String = t("time_seconds", "s" to String.format(Locale.getDefault(), "%.1f", tenths / 10f))
 
 private fun duration(tenths: Long): String {
     val s = tenths / 10
-    return if (s >= 3600) "${s / 3600} h ${s / 60 % 60} min" else if (s >= 60) "${s / 60} min ${s % 60} s" else "$s s"
+    return when {
+        s >= 3600 -> t("time_hours", "h" to s / 3600, "m" to s / 60 % 60)
+        s >= 60 -> t("time_minutes", "m" to s / 60, "s" to s % 60)
+        else -> t("time_seconds", "s" to s)
+    }
 }

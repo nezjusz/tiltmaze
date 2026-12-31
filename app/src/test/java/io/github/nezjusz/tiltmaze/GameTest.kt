@@ -2,6 +2,7 @@ package io.github.nezjusz.tiltmaze
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import kotlin.random.Random
 
 class GameTest {
@@ -232,5 +233,49 @@ class GameTest {
         assertEquals("2026-12-31T19:00", nextReminder(noon).toLocalDateTime().toString())
         assertEquals("2027-01-01T19:00", nextReminder(noon.withHour(19)).toLocalDateTime().toString())
         assertEquals("2027-01-01T19:00", nextReminder(noon.withHour(23)).toLocalDateTime().toString())
+    }
+
+    @Test fun aFreezeSavesOneMissedDayButNotTwo() {
+        val s = Stats(freezes = 2).withDay(100).withDay(101)
+        val back = s.withDay(103) // Day 102 was missed.
+        assertEquals(3, back.streak)
+        assertEquals(setOf(102L), back.frozen)
+        assertEquals(1, back.freezes)
+        assertEquals(setOf(100L, 101L, 103L), back.played)
+        // Two missed days in a row end the streak, even with another freeze left.
+        assertEquals(2, s.streakOn(103))
+        assertEquals(0, s.streakOn(104))
+        assertEquals(1, s.settle(104).freezes)
+        assertEquals(1, s.withDay(104).streak)
+        // Checking every day or only later gives the same result.
+        assertEquals(s.settle(110), s.settle(103).settle(104).settle(110))
+        // Nothing is used without a streak, or on a day that is not over.
+        assertEquals(3, Stats(freezes = 3).settle(500).freezes)
+        assertEquals(s, s.settle(102))
+    }
+
+    @Test fun everyTwentiethLevelGivesAFreeze() {
+        val e = Difficulty.EASY
+        val s = Stats(levels = mapOf(e to 10, Difficulty.HARD to 9))
+        val twenty = s.withWin(wonGame(e, 11))
+        assertEquals(1, twenty.freezes)
+        assertEquals(1, twenty.withWin(wonGame(e, 11)).freezes) // Beating it again gives nothing.
+        assertEquals(1, twenty.withWin(wonGame(e, 12)).freezes)
+        // A freeze earned today cannot repair a streak that was already lost.
+        val lost = s.copy(streak = 5, lastDay = 100)
+        val today = lost.settle(102).withWin(wonGame(e, 11)).withDay(102)
+        assertEquals(1 to 1, today.streak to today.freezes)
+    }
+
+    @Test fun languageFilesMatchTheEnglishOne() {
+        val files = File("src/main/assets/languages").listFiles()!!.associate { it.nameWithoutExtension to parseTexts(it.readText()) }
+        val english = files.getValue("en")
+        fun gaps(text: String) = Regex("\\{\\w+\\}").findAll(text).map { it.value }.toSet()
+        for ((language, texts) in files) for ((key, forms) in texts) {
+            val original = english[key] ?: throw AssertionError("$language.json: \"$key\" is not in en.json")
+            assertTrue("$language.json: \"$key\" needs an \"other\" form", "other" in forms)
+            assertTrue("$language.json: \"$key\" has an unknown plural form", setOf("zero", "one", "two", "few", "many", "other").containsAll(forms.keys))
+            for (text in forms.values) assertEquals("$language.json: \"$key\" must keep the same {names}", gaps(original.getValue("other")), gaps(text))
+        }
     }
 }

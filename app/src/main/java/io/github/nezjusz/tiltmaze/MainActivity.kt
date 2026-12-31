@@ -39,6 +39,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -137,6 +139,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Texts.load(this) // Android restarts the screen when the phone's language changes.
         setContent {
             AppTheme {
                 App(store, active, sensor != null, { tilt }, ::buzz, ::vibrate, ::setReminders) { on ->
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         sensor?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         active = true
         Reminders.hide(this)
+        store.settle()
         // Notifications may have been switched off in the system settings.
         if (store.reminders) Reminders.allowed(this).let { if (!it) store.chooseReminders(false); Reminders.update(this, it) }
     }
@@ -287,8 +291,7 @@ private fun App(
                 Screen.HOME -> HomeScreen(
                     mode = store.mode,
                     chooseMode = { store.chooseMode(it); vibrate(20L + 10L * it.ordinal, 90 + 50 * it.ordinal) },
-                    streak = store.stats.streakOn(today()),
-                    playedToday = store.stats.playedOn(today()),
+                    progress = store.stats,
                     canContinue = current && !game.over && game.time > 0f,
                     play = {
                         if (!current || game.over) game = newGame(store)
@@ -374,7 +377,7 @@ private fun MazeScreen(
                     when (event) {
                         Event.FELL -> store.saveStats(before.withFall().withLoss(game))
                         Event.TIME_UP -> store.saveStats(before.withLoss(game))
-                        Event.WON -> store.saveStats(before.withWin(game).withDay(today()))
+                        Event.WON -> store.saveStats(before.settle(today()).withWin(game).withDay(today()))
                         else -> Unit
                     }
                     if (store.stats.ease > before.ease) easier = true
@@ -396,16 +399,16 @@ private fun MazeScreen(
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TopIcon(R.drawable.ic_home, "Home", home)
-                Text("Levels beaten: ${store.stats.beaten(game.difficulty)}", Modifier.weight(1f), textAlign = TextAlign.Center,
+                TopIcon(R.drawable.ic_home, t("home"), home)
+                Text(t("levels_beaten_count", "n" to store.stats.beaten(game.difficulty)), Modifier.weight(1f), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMediumEmphasized)
-                TopIcon(R.drawable.ic_restart, "Restart") { play(again()) }
-                TopIcon(R.drawable.ic_new_maze, "New maze") { play(newGame(store)) }
+                TopIcon(R.drawable.ic_restart, t("restart")) { play(again()) }
+                TopIcon(R.drawable.ic_new_maze, t("new_maze")) { play(newGame(store)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(clock(tenths), Modifier.weight(1f), style = MaterialTheme.typography.displaySmallEmphasized,
                     color = if (game.mode == Mode.TIMED && tenths < 100) MaterialTheme.colorScheme.error else Color.Unspecified)
-                Text("Falls: $falls", Modifier.graphicsLayer { scaleX = fallsPop.value; scaleY = fallsPop.value }, style = MaterialTheme.typography.titleLargeEmphasized,
+                Text(t("falls_count", "n" to falls), Modifier.graphicsLayer { scaleX = fallsPop.value; scaleY = fallsPop.value }, style = MaterialTheme.typography.titleLargeEmphasized,
                     color = MaterialTheme.colorScheme.tertiary)
             }
             LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -421,13 +424,13 @@ private fun MazeScreen(
                 }
             }
             val hint = when {
-                eased -> "Here is a slightly easier maze"
-                game.mode == Mode.STARS && game.exitOpen && stars > 0 -> "The exit is open!"
-                game.mode == Mode.STARS -> "Stars: $stars of ${game.maze.stars.size}"
-                game.mode == Mode.LIGHTS_OUT -> "Find the exit in the dark"
-                game.mode == Mode.TIMED -> "Reach the exit in time!"
-                hasSensor -> "Tilt to roll. Steeper is faster!"
-                else -> "Drag on the maze to roll"
+                eased -> t("hint_easier")
+                game.mode == Mode.STARS && game.exitOpen && stars > 0 -> t("hint_exit_open")
+                game.mode == Mode.STARS -> t("hint_stars", "n" to stars, "total" to game.maze.stars.size)
+                game.mode == Mode.LIGHTS_OUT -> t("hint_dark")
+                game.mode == Mode.TIMED -> t("hint_timed")
+                hasSensor -> t("hint_tilt")
+                else -> t("hint_drag")
             }
             Text(hint,
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
@@ -439,23 +442,26 @@ private fun MazeScreen(
         ) {
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer,
                 shadowElevation = 8.dp) {
-                Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (game.timeUp) {
-                        Text("Time's up!", style = MaterialTheme.typography.displaySmallEmphasized)
-                        Text("Level ${game.level}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(t("time_up"), textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text(t("level_falls", "level" to game.level, "falls" to falls), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLargeEmphasized)
                         Button(onClick = { play(if (easier) newGame(store) else again()) }, shapes = ButtonDefaults.shapes()) {
-                            Text(if (easier) "Try an easier maze" else "Try again")
+                            Text(if (easier) t("try_easier") else t("try_again"))
                         }
                     } else {
                         WinBadge()
-                        Text("You made it!", style = MaterialTheme.typography.displaySmallEmphasized)
-                        Text("Level ${game.level} beaten", style = MaterialTheme.typography.titleLargeEmphasized)
-                        Text("Streak: ${days(store.stats.streakOn(today()))}", style = MaterialTheme.typography.titleMediumEmphasized)
-                        Text("${clock((game.time * 10).toInt())}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
-                        Button(onClick = { play(newGame(store)) }, shapes = ButtonDefaults.shapes()) { Text("Next level") }
+                        Text(t("won"), textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text(t("level_beaten", "level" to game.level), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(t("streak", "days" to days(store.stats.streakOn(today()))), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMediumEmphasized)
+                        if (store.stats.totalLevels % LEVELS_PER_FREEZE == 0) {
+                            Text(t("freeze_earned"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMediumEmphasized)
+                        }
+                        Text(t("time_falls", "time" to clock((game.time * 10).toInt()), "falls" to falls), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLargeEmphasized)
+                        Button(onClick = { play(newGame(store)) }, shapes = ButtonDefaults.shapes()) { Text(t("next_level")) }
                     }
-                    TextButton(onClick = home) { Text("Home") }
+                    TextButton(onClick = home) { Text(t("home")) }
                 }
             }
         }

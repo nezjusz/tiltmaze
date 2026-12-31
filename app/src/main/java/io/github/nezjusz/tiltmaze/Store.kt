@@ -14,18 +14,34 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     val lastDay: Long = 0,
     val lossesInRow: Int = 0,
     val ease: Int = 0,
+    val played: Set<Long> = emptySet(),
+    val frozen: Set<Long> = emptySet(),
+    val freezes: Int = 0,
 ) {
     /** How many levels have been beaten with this difficulty. */
     fun beaten(difficulty: Difficulty) = levels[difficulty] ?: 0
 
+    val totalLevels get() = levels.values.sum()
+
+    /**
+     * Brings the streak up to date. [lastDay] is the last day played or frozen. The first missed day uses
+     * a freeze if there is one, but never two days in a row; otherwise the streak ends.
+     */
+    fun settle(day: Long): Stats {
+        if (streak == 0 || lastDay >= day - 1) return this
+        val saved = if (freezes > 0 && lastDay !in frozen) copy(freezes = freezes - 1, frozen = frozen + (lastDay + 1), lastDay = lastDay + 1) else this
+        return if (saved.lastDay >= day - 1) saved else saved.copy(streak = 0)
+    }
+
     /** Days in a row with a beaten level. Yesterday's streak still stands until today is over. */
-    fun streakOn(day: Long) = if (lastDay >= day - 1) streak else 0
+    fun streakOn(day: Long) = settle(day).streak
     fun playedOn(day: Long) = lastDay >= day
 
     fun withDay(day: Long): Stats {
         if (playedOn(day)) return this
-        val now = streakOn(day) + 1
-        return copy(streak = now, longestStreak = maxOf(now, longestStreak), lastDay = day)
+        val settled = settle(day)
+        val now = settled.streak + 1
+        return settled.copy(streak = now, longestStreak = maxOf(now, longestStreak), lastDay = day, played = played + day)
     }
 
     fun withFall() = copy(falls = falls + 1)
@@ -41,13 +57,15 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
         val time = (game.time * 10).toInt()
         val d = game.difficulty
         val dynamic = d == Difficulty.DYNAMIC
+        val newLevel = game.level == beaten(d) + 1
         return copy(
+            freezes = if (newLevel && (totalLevels + 1) % LEVELS_PER_FREEZE == 0) freezes + 1 else freezes,
             finished = finished + 1,
             tenths = tenths + time,
             // Stars and darkness take longer, so those times are not compared.
             best = if (!game.mode.bestTimes) best else best + (d to minOf(time, best[d] ?: time)),
             // Beating an old level again does not count.
-            levels = if (game.level == beaten(d) + 1) levels + (d to game.level) else levels,
+            levels = if (newLevel) levels + (d to game.level) else levels,
             lossesInRow = if (dynamic) 0 else lossesInRow,
             // A win without a fall takes back one step of help.
             ease = if (dynamic && game.falls == 0) maxOf(ease - 1, 0) else ease,
@@ -55,14 +73,16 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     }
 }
 
+const val LEVELS_PER_FREEZE = 20
+
 /** The calendar day on this phone. */
 fun today() = LocalDate.now().toEpochDay()
-
-fun days(count: Int) = if (count == 1) "1 day" else "$count days"
 
 /** Settings and stats, saved on the phone only. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("tiltmaze", Context.MODE_PRIVATE)
+
+    private fun daySet(name: String) = prefs.getStringSet(name, null).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
 
     init {
         // Up to 1.7 there were maze sizes instead; the medium one is what is now called easy.
@@ -90,9 +110,18 @@ class Store(context: Context) {
             Difficulty.entries.filter { prefs.contains("levels_$it") }.associateWith { prefs.getInt("levels_$it", 0) },
             prefs.getInt("streak", 0), prefs.getInt("longest_streak", 0), prefs.getLong("last_day", 0),
             prefs.getInt("losses_in_row", 0), prefs.getInt("ease", 0),
+            daySet("played_days"), daySet("frozen_days"), prefs.getInt("freezes", 0),
         )
     )
         private set
+
+    init {
+        val s = stats
+        if (s.played.isEmpty() && s.streak > 0) saveStats(s.copy(played = (s.lastDay - s.streak + 1..s.lastDay).toSet()))
+    }
+
+    /** Uses a freeze or ends the streak if days were missed. */
+    fun settle() { stats.settle(today()).let { if (it != stats) saveStats(it) } }
 
     fun chooseDifficulty(value: Difficulty) { difficulty = value; prefs.edit().putString("difficulty", value.name).apply() }
     fun chooseMode(value: Mode) { mode = value; prefs.edit().putString("mode", value.name).apply() }
@@ -112,6 +141,9 @@ class Store(context: Context) {
             putLong("last_day", value.lastDay)
             putInt("losses_in_row", value.lossesInRow)
             putInt("ease", value.ease)
+            putStringSet("played_days", value.played.map { it.toString() }.toSet())
+            putStringSet("frozen_days", value.frozen.map { it.toString() }.toSet())
+            putInt("freezes", value.freezes)
             for (s in Difficulty.entries) {
                 value.best[s]?.let { putInt("fastest_$s", it) } ?: remove("fastest_$s")
                 value.levels[s]?.let { putInt("levels_$s", it) } ?: remove("levels_$s")

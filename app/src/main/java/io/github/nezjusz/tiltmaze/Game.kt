@@ -134,11 +134,11 @@ class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, bra
 }
 
 /** The three fixed difficulties stay the same; dynamic starts as easy and gets harder with every level. */
-enum class Difficulty(val label: String, val about: String) {
-    EASY("Easy", "Smaller mazes with holes only in dead ends."),
-    MEDIUM("Medium", "Bigger mazes with wrong turns and small holes."),
-    HARD("Hard", "Huge mazes full of wrong turns and holes."),
-    DYNAMIC("Dynamic", "Starts easy and gets harder with every level you beat.");
+enum class Difficulty {
+    EASY, MEDIUM, HARD, DYNAMIC;
+
+    val label get() = t(name.lowercase())
+    val about get() = t("${name.lowercase()}_about")
 
     /** Only dynamic gets easier with [ease]. */
     fun steps(level: Int, ease: Int = 0) = when (this) {
@@ -150,11 +150,14 @@ enum class Difficulty(val label: String, val about: String) {
 }
 
 /** Only modes with [bestTimes] are fast enough to compare. */
-enum class Mode(val label: String, val about: String, val bestTimes: Boolean) {
-    DEFAULT("Default", "Roll to the exit.", true),
-    TIMED("Timed", "Reach the exit before the time runs out.", true),
-    STARS("3 stars", "Collect all 3 stars to open the exit.", false),
-    LIGHTS_OUT("Lights out", "See only a small circle around the ball.", false),
+enum class Mode(val bestTimes: Boolean) {
+    DEFAULT(true),
+    TIMED(true),
+    STARS(false),
+    LIGHTS_OUT(false);
+
+    val label get() = t("mode_${name.lowercase()}")
+    val about get() = t("mode_${name.lowercase()}_about")
 }
 
 /** Every step up is bigger and more misleading, with more channels and holes. */
