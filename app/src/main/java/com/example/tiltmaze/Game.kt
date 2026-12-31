@@ -75,10 +75,16 @@ class Maze(val cols: Int, val rows: Int, random: Random) {
         links.getValue(c).firstOrNull { toExit.getValue(it) < toExit.getValue(c) }
     }.toList()
 
-    /** 0 at the start, 1 at the exit. */
+    /** 0 at the start, 1 at the exit. Follows the ball within each cell, so it does not jump between cells. */
     fun progress(x: Float, y: Float): Float {
         val c = Cell(x.toInt().coerceIn(0, cols - 1), y.toInt().coerceIn(0, rows - 1))
-        return (1f - toExit.getValue(c).toFloat() / toExit.getValue(start)).coerceIn(0f, 1f)
+        val here = toExit.getValue(c)
+        var left = here.toFloat()
+        for (n in links.getValue(c)) {
+            val towards = (x - c.x - 0.5f) * (n.x - c.x) + (y - c.y - 0.5f) * (n.y - c.y)
+            if (towards > 0f) left += towards * (toExit.getValue(n) - here)
+        }
+        return (1f - left / toExit.getValue(start)).coerceIn(0f, 1f)
     }
 }
 
