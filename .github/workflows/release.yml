@@ -47,6 +47,6 @@ jobs:
           rm "$KEYSTORE_FILE"
       - name: Publish
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk TiltMaze.apk
-          gh release create "v$VERSION" TiltMaze.apk --target "$(git rev-parse HEAD)" \
+          cp app/build/outputs/apk/debug/app-debug.apk "TiltMaze-v$VERSION.apk"
+          gh release create "v$VERSION" "TiltMaze-v$VERSION.apk" --target "$(git rev-parse HEAD)" \
             --title "Tilt Maze $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
