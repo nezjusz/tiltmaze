@@ -2,6 +2,14 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// The release workflow sets this with -PappVersion=1.3
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.2")
+
+// 1.2 becomes 10200 and 1.2.3 becomes 10203, so newer versions always install over older ones.
+val appVersionCode = appVersion.split(".").map { it.toInt() }
+    .let { it[0] * 10000 + it[1] * 100 + (it.getOrNull(2) ?: 0) }
+
 android {
     namespace = "com.example.tiltmaze"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -9,8 +17,12 @@ android {
         applicationId = "com.example.tiltmaze"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+    // Releases are signed with a fixed key; other builds use the computer's own debug key.
+    System.getenv("KEYSTORE_FILE")?.let { path ->
+        signingConfigs.getByName("debug") { storeFile = file(path) }
     }
     buildFeatures { compose = true }
 }

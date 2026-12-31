@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, such as 1.3 or 1.3.1"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check the version and write the description
+        run: .github/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Test, build and lint
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          ./gradlew --console=plain -PappVersion="$VERSION" testDebugUnitTest assembleDebug lintDebug
+          rm "$KEYSTORE_FILE"
+      - name: Publish
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk TiltMaze.apk
+          gh release create "v$VERSION" TiltMaze.apk --target "$(git rev-parse HEAD)" \
+            --title "Tilt Maze $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

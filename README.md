@@ -1,5 +1,7 @@
 # Tilt Maze
 
+[![Build](https://github.com/nezjusz/tiltmaze/actions/workflows/build.yml/badge.svg)](https://github.com/nezjusz/tiltmaze/actions/workflows/build.yml)
+
 Tilt your phone to roll a ball through a random maze. Dodge the holes, find the exit, beat your best time.
 
 An Android game written in Kotlin with Jetpack Compose and **Material 3 Expressive**. It works offline, with no ads and no tracking.
@@ -48,6 +50,10 @@ The APK ends up in `app/build/outputs/apk/debug/`. To run the tests:
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+## Make a release
+
+On GitHub, open **Actions**, choose **Release**, press **Run workflow** and type a version such as `1.3`. It tests and builds the app, then publishes the APK with the commits since the last release as the description.
 
 ## Code map
 
