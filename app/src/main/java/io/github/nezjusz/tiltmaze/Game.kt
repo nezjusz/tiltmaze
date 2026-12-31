@@ -1,4 +1,4 @@
-package com.example.tiltmaze
+package io.github.nezjusz.tiltmaze
 
 import kotlin.math.hypot
 import kotlin.math.max

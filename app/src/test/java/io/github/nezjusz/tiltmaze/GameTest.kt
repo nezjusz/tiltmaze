@@ -1,4 +1,4 @@
-package com.example.tiltmaze
+package io.github.nezjusz.tiltmaze
 
 import org.junit.Assert.*
 import org.junit.Test

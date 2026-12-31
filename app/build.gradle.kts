@@ -11,10 +11,10 @@ val appVersionCode = appVersion.split(".").map { it.toInt() }
     .let { it[0] * 10000 + it[1] * 100 + (it.getOrNull(2) ?: 0) }
 
 android {
-    namespace = "com.example.tiltmaze"
+    namespace = "io.github.nezjusz.tiltmaze"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        applicationId = "com.example.tiltmaze"
+        applicationId = "io.github.nezjusz.tiltmaze"
         minSdk = 26
         targetSdk = 36
         versionCode = appVersionCode

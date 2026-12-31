@@ -1,4 +1,4 @@
-package com.example.tiltmaze
+package io.github.nezjusz.tiltmaze
 
 import android.content.Context
 import androidx.compose.runtime.getValue

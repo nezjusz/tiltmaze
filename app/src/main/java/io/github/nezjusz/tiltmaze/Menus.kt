@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
-package com.example.tiltmaze
+package io.github.nezjusz.tiltmaze
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat

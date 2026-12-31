@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
-package com.example.tiltmaze
+package io.github.nezjusz.tiltmaze
 
 import android.content.Context
 import android.hardware.Sensor

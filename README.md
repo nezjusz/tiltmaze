@@ -66,7 +66,7 @@ On GitHub, open **Actions**, choose **Release**, press **Run workflow** and type
 
 ## Code map
 
-Everything is in `app/src/main/java/com/example/tiltmaze/`:
+Everything is in `app/src/main/java/io/github/nezjusz/tiltmaze/`:
 
 | File | What it does |
 |---|---|
