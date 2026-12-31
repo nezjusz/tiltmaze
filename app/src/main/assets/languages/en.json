@@ -85,6 +85,7 @@
     "one": "Next one in {n} level.",
     "other": "Next one in {n} levels."
   },
+  "freezes_full": "You have the most you can keep.",
   "days": {
     "one": "{n} day",
     "other": "{n} days"

@@ -59,7 +59,7 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
         val dynamic = d == Difficulty.DYNAMIC
         val newLevel = game.level == beaten(d) + 1
         return copy(
-            freezes = if (newLevel && (totalLevels + 1) % LEVELS_PER_FREEZE == 0) freezes + 1 else freezes,
+            freezes = if (newLevel && (totalLevels + 1) % LEVELS_PER_FREEZE == 0) minOf(freezes + 1, MAX_FREEZES) else freezes,
             finished = finished + 1,
             tenths = tenths + time,
             // Stars and darkness take longer, so those times are not compared.
@@ -74,6 +74,7 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
 }
 
 const val LEVELS_PER_FREEZE = 20
+const val MAX_FREEZES = 2 // So that they cannot be saved up to skip every other day.
 
 /** The calendar day on this phone. */
 fun today() = LocalDate.now().toEpochDay()

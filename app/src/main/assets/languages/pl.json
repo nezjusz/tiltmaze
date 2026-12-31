@@ -87,6 +87,7 @@
     "many": "Następne za {n} poziomów.",
     "other": "Następne za {n} poziomu."
   },
+  "freezes_full": "Masz już maksymalną liczbę.",
   "days": {
     "one": "{n} dzień",
     "few": "{n} dni",

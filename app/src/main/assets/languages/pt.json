@@ -85,6 +85,7 @@
     "one": "O próximo em {n} nível.",
     "other": "O próximo em {n} níveis."
   },
+  "freezes_full": "Você já tem o máximo.",
   "days": {
     "one": "{n} dia",
     "other": "{n} dias"

@@ -85,6 +85,7 @@
     "one": "Den nächsten gibt es in {n} Level.",
     "other": "Den nächsten gibt es in {n} Leveln."
   },
+  "freezes_full": "Mehr kannst du nicht aufheben.",
   "days": {
     "one": "{n} Tag",
     "other": "{n} Tage"

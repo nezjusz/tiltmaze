@@ -4,7 +4,7 @@ plugins {
 }
 
 // The release workflow sets this with -PappVersion=1.3
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.11")
+val appVersion = providers.gradleProperty("appVersion").getOrElse("1.12")
 
 // 1.2 becomes 10200 and 1.2.3 becomes 10203, so newer versions always install over older ones.
 val appVersionCode = appVersion.split(".").map { it.toInt() }

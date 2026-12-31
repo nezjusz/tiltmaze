@@ -261,6 +261,8 @@ class GameTest {
         assertEquals(1, twenty.freezes)
         assertEquals(1, twenty.withWin(wonGame(e, 11)).freezes) // Beating it again gives nothing.
         assertEquals(1, twenty.withWin(wonGame(e, 12)).freezes)
+        assertEquals(2, s.copy(freezes = 1).withWin(wonGame(e, 11)).freezes)
+        assertEquals(MAX_FREEZES, s.copy(freezes = 2).withWin(wonGame(e, 11)).freezes)
         // A freeze earned today cannot repair a streak that was already lost.
         val lost = s.copy(streak = 5, lastDay = 100)
         val today = lost.settle(102).withWin(wonGame(e, 11)).withDay(102)

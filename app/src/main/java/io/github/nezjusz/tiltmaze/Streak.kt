@@ -75,9 +75,9 @@ fun StreakSheet(stats: Stats, close: () -> Unit) {
             }
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Text(t("freezes_count", "n" to settled.freezes), style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(t("freezes_count", "n" to "${settled.freezes}/$MAX_FREEZES"), style = MaterialTheme.typography.titleMediumEmphasized)
                     val left = LEVELS_PER_FREEZE - settled.totalLevels % LEVELS_PER_FREEZE
-                    Text("${t("freeze_about")} ${counted("next_freeze", left)}",
+                    Text("${t("freeze_about")} ${if (settled.freezes >= MAX_FREEZES) t("freezes_full") else counted("next_freeze", left)}",
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }

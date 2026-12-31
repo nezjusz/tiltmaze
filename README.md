@@ -35,7 +35,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 - Four game modes: default, timed, collecting 3 stars to open the exit, and lights out, where you only see a small circle around the ball
 - Dynamic eases off if you lose three times in a row
 - Daily streaks for beating at least one level a day, with an optional evening reminder
-- A streak calendar, and a streak freeze for every 20 levels that saves you if you miss a day
+- A streak calendar, and a streak freeze for every 20 levels (up to 2 at a time) that saves you if you miss a day
 - Best time for each fixed difficulty, plus levels beaten and totals for mazes, falls and time
 - Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
 - Settings you can feel: the vibration grows with the sensitivity and difficulty you pick

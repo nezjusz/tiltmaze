@@ -330,6 +330,7 @@ private fun MazeScreen(
     var won by remember { mutableStateOf(false) }
     var timeUp by remember { mutableStateOf(false) }
     var stars by remember { mutableIntStateOf(game.collected.size) }
+    var earnedFreeze by remember { mutableStateOf(false) }
     var easier by remember { mutableStateOf(false) } // The next maze should be an easier one.
     var eased by remember { mutableStateOf(false) } // This maze is that easier one.
     var progress by remember { mutableFloatStateOf(game.progress()) }
@@ -377,7 +378,11 @@ private fun MazeScreen(
                     when (event) {
                         Event.FELL -> store.saveStats(before.withFall().withLoss(game))
                         Event.TIME_UP -> store.saveStats(before.withLoss(game))
-                        Event.WON -> store.saveStats(before.settle(today()).withWin(game).withDay(today()))
+                        Event.WON -> {
+                            val settled = before.settle(today())
+                            store.saveStats(settled.withWin(game).withDay(today()))
+                            earnedFreeze = store.stats.freezes > settled.freezes
+                        }
                         else -> Unit
                     }
                     if (store.stats.ease > before.ease) easier = true
@@ -455,7 +460,7 @@ private fun MazeScreen(
                         Text(t("won"), textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmallEmphasized)
                         Text(t("level_beaten", "level" to game.level), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLargeEmphasized)
                         Text(t("streak", "days" to days(store.stats.streakOn(today()))), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMediumEmphasized)
-                        if (store.stats.totalLevels % LEVELS_PER_FREEZE == 0) {
+                        if (earnedFreeze) {
                             Text(t("freeze_earned"), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMediumEmphasized)
                         }
                         Text(t("time_falls", "time" to clock((game.time * 10).toInt()), "falls" to falls), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLargeEmphasized)

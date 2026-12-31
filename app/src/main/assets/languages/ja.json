@@ -84,6 +84,7 @@
   "next_freeze": {
     "other": "次まであと {n} レベル。"
   },
+  "freezes_full": "これ以上は持てません。",
   "days": {
     "other": "{n}日"
   },

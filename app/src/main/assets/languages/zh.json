@@ -84,6 +84,7 @@
   "next_freeze": {
     "other": "再过 {n} 关可获得下一张。"
   },
+  "freezes_full": "已达到持有上限。",
   "days": {
     "other": "{n} 天"
   },
