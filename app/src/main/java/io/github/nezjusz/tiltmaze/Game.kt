@@ -100,15 +100,18 @@ private const val MAX_SPEED = 16f
 /** Turns a tilt (gravity along one screen axis pair, m/s2) into a push. Steep tilts push much harder. */
 fun push(tiltX: Float, tiltY: Float): Pair<Float, Float> {
     val m = hypot(tiltX, tiltY)
-    val dead = 0.12f // Under one degree: a phone lying flat keeps the ball still.
+    val dead = 0.12f // Under one degree: a phone held at the centre keeps the ball still.
     if (m <= dead) return 0f to 0f
     val t = m - dead
     val force = 1.8f * t + 0.28f * t * t
     return tiltX / m * force to tiltY / m * force
 }
 
+/** Gravity along the screen when its top edge is raised 12 degrees, which is how people tend to hold a phone. */
+const val CENTRE_Y = 2.04f
+
 /** Rolling up means tipping the screen out of sight, so upward tilts count for more. */
-fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 2.6f else tiltY
+fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 1.6f else tiltY
 
 class Game(val maze: Maze) {
     var x = 0f; private set

@@ -18,7 +18,7 @@ An Android game written in Kotlin with Jetpack Compose and **Material 3 Expressi
 
 ## How to play
 
-- Hold the phone flat, screen up. That is always the centre.
+- Hold the phone naturally, with the top edge slightly raised. That is the centre.
 - Tilt to roll the ball. Steeper tilts push much harder.
 - Falling into a hole sends you back to the start, and the clock keeps running.
 - Reach the spinning cookie shape to finish.

@@ -45,7 +45,7 @@ class GameTest {
         }
     }
 
-    @Test fun flatPhoneKeepsTheBallStill() {
+    @Test fun centredPhoneKeepsTheBallStill() {
         assertEquals(0f to 0f, push(0f, 0f))
         val g = Game(Maze(7, 10, Random(1)))
         repeat(300) { g.step(1 / 60f, 0f, 0f) }
@@ -76,9 +76,9 @@ class GameTest {
     }
 
     @Test fun onlyUpwardTiltIsBoosted() {
-        assertEquals(-5.2f, easierUp(-2f), 0.001f)
-        // 10 degrees forward pushes at least as hard as 25 degrees to the side.
-        assertTrue(-push(0f, easierUp(-1.70f)).second > push(4.14f, 0f).first)
+        assertEquals(-3.2f, easierUp(-2f), 0.001f)
+        // Tipping 10 degrees past flat pushes harder than 25 degrees to the side.
+        assertTrue(-push(0f, easierUp(-1.70f - CENTRE_Y)).second > push(4.14f, 0f).first)
         assertEquals(2f, easierUp(2f), 0f)
         assertEquals(0f, easierUp(0f), 0f)
     }

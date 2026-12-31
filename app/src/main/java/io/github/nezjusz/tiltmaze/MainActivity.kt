@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     @Suppress("DEPRECATION")
     private val vibrator by lazy { getSystemService(Context.VIBRATOR_SERVICE) as Vibrator }
 
-    // Zero when the phone lies flat, so looking straight down at it is always the centre.
+    // Zero when the phone leans slightly towards the player.
     private var tilt = Offset.Zero
     private val store by lazy { Store(applicationContext) }
     private var active by mutableStateOf(false)
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        tilt = Offset(-event.values[0], event.values[1])
+        tilt = Offset(-event.values[0], event.values[1] - CENTRE_Y)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -265,7 +265,7 @@ private fun MazeScreen(
                     Board(game, { frame }, { lean }, { drag = it })
                 }
             }
-            Text(if (hasSensor) "Hold the phone flat and tilt to roll. Steeper is faster!" else "Drag on the maze to roll",
+            Text(if (hasSensor) "Hold the phone naturally and tilt to roll. Steeper is faster!" else "Drag on the maze to roll",
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         AnimatedVisibility(
