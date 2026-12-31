@@ -310,4 +310,24 @@ class GameTest {
         assertEquals(listOf(3, 2, 1, null), listOf(s, s.withLoss(g), s.withLoss(g).withLoss(g), s.withLoss(g).withLoss(g).withLoss(g)).map { it.lossesUntilEasier })
         assertNull(Stats().lossesUntilEasier)
     }
+
+    @Test fun phonesThatStopAppsGetTheirGuide() {
+        assertEquals("https://dontkillmyapp.com/xiaomi", powerGuide("Xiaomi", "POCO", "2311DRK48G"))
+        assertEquals("https://dontkillmyapp.com/huawei", powerGuide("HONOR", "HONOR", "ANY-NX1"))
+        assertEquals("https://dontkillmyapp.com/tecno", powerGuide("INFINIX MOBILITY LIMITED", "Infinix", "X6833B"))
+        assertNull(powerGuide("Google", "google", "Pixel 9"))
+        assertNull(powerGuide("Huawei", "google", "Nexus 6P"))
+        assertNull(powerGuide("Xiaomi", "xiaomi", "Mi A1"))
+    }
+
+    @Test fun thePowerTipComesTwiceAtMost() {
+        assertTrue(powerTipDue(0, false))
+        assertFalse(powerTipDue(1, false)) // The second time only if a reminder did not come.
+        assertTrue(powerTipDue(1, true))
+        assertFalse(powerTipDue(2, true))
+        val hour = 3_600_000L
+        assertFalse(missedReminder(0, 100 * hour))
+        assertFalse(missedReminder(100 * hour, 101 * hour)) // Android may be a little late.
+        assertTrue(missedReminder(100 * hour, 103 * hour))
+    }
 }

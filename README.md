@@ -35,6 +35,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 - Four game modes: default, timed, collecting 3 stars to open the exit, and lights out, where you only see a small circle around the ball
 - Dynamic eases off: every three losses in a row remove 20% of the small holes (at least 2), and a level beaten without a fall takes one step of help back
 - Daily streaks for beating at least one level a day, with an optional evening reminder
+- On phones known for stopping apps to save battery, a tip (shown twice at most) with a link to the fix on [dontkillmyapp.com](https://dontkillmyapp.com)
 - A streak calendar, and a streak freeze for every 20 levels (up to 2 at a time) that saves you if you miss a day
 - Best time for each fixed difficulty, plus levels beaten, totals for mazes, falls and time, and what the next dynamic maze will be like
 - Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
@@ -95,6 +96,7 @@ Everything is in `app/src/main/java/io/github/nezjusz/tiltmaze/`:
 | `Menus.kt` | Home, Settings and Stats screens |
 | `Streak.kt` | Streak calendar |
 | `Reminders.kt` | Evening streak reminder |
+| `PowerSaving.kt` | Spots phones that may block the reminder |
 | `Store.kt` | Saves settings and stats, and works out streaks and freezes |
 | `Texts.kt` | Loads the texts for the phone's language |
 

@@ -132,6 +132,8 @@ class Store(context: Context) {
     fun chooseMode(value: Mode) { mode = value; prefs.edit().putString("mode", value.name).apply() }
     fun chooseSensitivity(value: Float) { sensitivity = value; prefs.edit().putFloat("sensitivity", value).apply() }
     fun chooseReminders(value: Boolean) { reminders = value; prefs.edit().putBoolean("reminders", value).apply() }
+    val powerTips get() = prefs.getInt("power_tips", 0)
+    fun countPowerTips(shown: Int) = prefs.edit().putInt("power_tips", shown).apply()
     fun rememberAsked() { askedReminders = true; prefs.edit().putBoolean("asked_reminders", true).apply() }
     fun chooseVibration(value: Boolean) { vibration = value; prefs.edit().putBoolean("vibration", value).apply() }
 

@@ -2,6 +2,7 @@
 
 package io.github.nezjusz.tiltmaze
 
+import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -154,6 +155,15 @@ fun ReminderQuestion(answer: (Boolean) -> Unit) = AlertDialog(
     text = { Text(t("reminder_question_about")) },
     confirmButton = { TextButton({ answer(true) }) { Text(t("reminder_yes")) } },
     dismissButton = { TextButton({ answer(false) }) { Text(t("reminder_no")) } },
+)
+
+@Composable
+fun PowerTip(answer: (Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { answer(false) },
+    title = { Text(t("power_title")) },
+    text = { Text(t("power_about", "brand" to Build.MANUFACTURER.replaceFirstChar { it.uppercase() })) },
+    confirmButton = { TextButton({ answer(true) }) { Text(t("power_yes")) } },
+    dismissButton = { TextButton({ answer(false) }) { Text(t("power_no")) } },
 )
 
 @Composable

@@ -22,6 +22,9 @@ fun nextReminder(now: ZonedDateTime): ZonedDateTime {
     return if (today.isAfter(now)) today else now.plusDays(1).with(REMINDER_TIME)
 }
 
+/** Every check plans the next one, so a plan left far in the past means that the check never ran. */
+fun missedReminder(planned: Long, now: Long) = planned > 0 && now - planned > 2 * 60 * 60 * 1000L
+
 /** One evening reminder, shown only if there is a streak and no level was beaten that day. */
 object Reminders {
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
@@ -33,14 +36,21 @@ object Reminders {
 
     fun hide(context: Context) = manager(context).cancel(NOTIFICATION)
 
+    private fun notes(context: Context) = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+
+    /** Whether the last planned check never ran, because the phone stopped it. */
+    fun missed(context: Context) = missedReminder(notes(context).getLong("next", 0), System.currentTimeMillis())
+
     /** Android may deliver this a little late, which saves battery and needs no extra permission. */
     fun update(context: Context, on: Boolean) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (on) {
             val at = nextReminder(ZonedDateTime.now()).toInstant().toEpochMilli()
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
+            notes(context).edit().putLong("next", at).apply()
         } else {
             alarms.cancel(alarm(context))
+            notes(context).edit().remove("next").apply()
             hide(context)
         }
     }

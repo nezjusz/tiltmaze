@@ -2,6 +2,8 @@
 
 package io.github.nezjusz.tiltmaze
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
@@ -121,6 +123,24 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun turnOnReminders() {
         store.chooseReminders(true)
         Reminders.update(this, true)
+        offerPowerTip(missed = false)
+    }
+
+    private var powerTip by mutableStateOf(false)
+
+    private fun offerPowerTip(missed: Boolean) {
+        if (powerTip || !store.reminders || !powerTipDue(store.powerTips, missed) || powerGuide(this) == null) return
+        store.countPowerTips(store.powerTips + 1)
+        powerTip = true
+    }
+
+    private fun answerPowerTip(show: Boolean) {
+        val guide = powerGuide(this)
+        powerTip = false
+        if (!show || guide == null) return
+        store.countPowerTips(MAX_POWER_TIPS)
+        // The browser opens the page: the game itself has no internet access.
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(guide))) } catch (_: ActivityNotFoundException) {}
     }
 
     private fun openNotificationSettings() = startActivity(
@@ -142,7 +162,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         Texts.load(this) // Android restarts the screen when the phone's language changes.
         setContent {
             AppTheme {
-                App(store, active, sensor != null, { tilt }, ::buzz, ::vibrate, ::setReminders) { on ->
+                if (powerTip) PowerTip(::answerPowerTip)
+                App(store, active && !powerTip, sensor != null, { tilt }, ::buzz, ::vibrate, ::setReminders) { on ->
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (on) window.addFlags(flag) else window.clearFlags(flag)
                 }
@@ -157,7 +178,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         Reminders.hide(this)
         store.settle()
         // Notifications may have been switched off in the system settings.
+        val missed = Reminders.missed(this)
         if (store.reminders) Reminders.allowed(this).let { if (!it) store.chooseReminders(false); Reminders.update(this, it) }
+        offerPowerTip(missed)
     }
 
     override fun onPause() {
