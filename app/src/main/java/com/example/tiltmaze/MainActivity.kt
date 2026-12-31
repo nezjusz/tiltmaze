@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -60,6 +61,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
+private const val EXIT_PATH_SIZE = 256f
+
 private enum class Screen { HOME, PLAY, SETTINGS, STATS }
 
 class MainActivity : ComponentActivity(), SensorEventListener {
@@ -80,7 +83,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         setContent {
             AppTheme {
-                App(store, active, sensor != null, { tilt }, ::buzz) { on ->
+                App(store, active, sensor != null, { tilt }, ::buzz, ::vibrate) { on ->
                     val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                     if (on) window.addFlags(flag) else window.clearFlags(flag)
                 }
@@ -107,13 +110,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private fun buzz(event: Event, impact: Float) {
-        if (!store.vibration) return
         val (ms, strength) = when (event) {
             Event.WALL -> 14L to (30 + impact * 18).toInt().coerceAtMost(255)
             Event.FELL -> 220L to 255
             Event.WON -> 90L to 180
         }
-        vibrator.vibrate(VibrationEffect.createOneShot(ms, strength))
+        vibrate(ms, strength)
+    }
+
+    private fun vibrate(ms: Long, strength: Int) {
+        if (store.vibration) vibrator.vibrate(VibrationEffect.createOneShot(ms, strength))
     }
 }
 
@@ -138,6 +144,7 @@ private fun App(
     hasSensor: Boolean,
     tilt: () -> Offset,
     buzz: (Event, Float) -> Unit,
+    vibrate: (Long, Int) -> Unit,
     keepScreenOn: (Boolean) -> Unit,
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
@@ -165,7 +172,7 @@ private fun App(
                     stats = { screen = Screen.STATS },
                 )
                 Screen.PLAY -> MazeScreen(game, { game = it }, store, active && screen == Screen.PLAY, hasSensor, tilt, buzz, home)
-                Screen.SETTINGS -> SettingsScreen(store, home)
+                Screen.SETTINGS -> SettingsScreen(store, vibrate, home)
                 Screen.STATS -> StatsScreen(store, home)
             }
         }
@@ -324,7 +331,11 @@ private fun WinBadge() {
 @Composable
 private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Offset?) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val exitShape = MaterialShapes.Cookie9Sided.toPath()
+    // Enlarged first: Android draws a path at its own size and then stretches it, so a tiny one looks blurred.
+    val cookie = MaterialShapes.Cookie9Sided.toPath()
+    val exitShape = remember(cookie) {
+        Path().apply { addPath(cookie); transform(Matrix().apply { scale(EXIT_PATH_SIZE, EXIT_PATH_SIZE) }) }
+    }
     val maze = game.maze
     Canvas(
         Modifier.aspectRatio(maze.cols.toFloat() / maze.rows).fillMaxSize().pointerInput(Unit) {
@@ -369,7 +380,7 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
         val goal = at(maze.exit.x + 0.5f, maze.exit.y + 0.5f)
         translate(goal.x - span / 2, goal.y - span / 2) {
             rotate(clock * 40f % 360f + winning * 180f, Offset(span / 2, span / 2)) {
-                scale(span, span, Offset.Zero) { drawPath(exitShape, colors.tertiary) }
+                scale(span / EXIT_PATH_SIZE, span / EXIT_PATH_SIZE, Offset.Zero) { drawPath(exitShape, colors.tertiary) }
             }
         }
         if (winning > 0f) for (i in 0 until 12) {

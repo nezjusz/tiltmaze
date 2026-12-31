@@ -79,14 +79,18 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
 }
 
 @Composable
-fun SettingsScreen(store: Store, back: () -> Unit) = Page("Settings", back) {
+fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, back: () -> Unit) = Page("Settings", back) {
     Panel {
         Text("Maze size", style = MaterialTheme.typography.titleLargeEmphasized)
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             MazeSize.entries.forEachIndexed { i, size ->
                 ToggleButton(
                     checked = store.size == size,
-                    onCheckedChange = { store.chooseSize(size) },
+                    onCheckedChange = {
+                        store.chooseSize(size)
+                        // A bigger maze gives a longer, stronger buzz.
+                        vibrate(15L + 15L * i, 70 + 90 * i)
+                    },
                     modifier = Modifier.weight(1f),
                     shapes = when (i) {
                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -102,10 +106,20 @@ fun SettingsScreen(store: Store, back: () -> Unit) = Page("Settings", back) {
     Panel {
         Text("Tilt sensitivity", style = MaterialTheme.typography.titleLargeEmphasized)
         var value by remember { mutableFloatStateOf(store.sensitivity) }
-        Slider(value, { value = it }, onValueChangeFinished = { store.chooseSensitivity(value) }, valueRange = 0.5f..1.5f, steps = 9)
+        Slider(value, {
+            if (it != value) {
+                value = it
+                // From a faint tick at 50% to full strength at 150%.
+                val level = (it - 0.5f).coerceIn(0f, 1f)
+                vibrate((10 + 25 * level).toLong(), (35 + 220 * level).toInt())
+            }
+        }, onValueChangeFinished = { store.chooseSensitivity(value) }, valueRange = 0.5f..1.5f, steps = 9)
         Text("${(value * 100 + 0.5f).toInt()}%", style = MaterialTheme.typography.bodyMedium)
     }
-    Panel(Modifier.toggleable(store.vibration, role = Role.Switch, onValueChange = store::chooseVibration)) {
+    Panel(Modifier.toggleable(store.vibration, role = Role.Switch, onValueChange = {
+        store.chooseVibration(it)
+        vibrate(30, 160) // Felt only when switching it on.
+    })) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Vibration", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
             Switch(store.vibration, onCheckedChange = null)
