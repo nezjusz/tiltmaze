@@ -135,7 +135,10 @@ private fun AppTheme(content: @Composable () -> Unit) {
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
 }
 
-private fun newGame(size: MazeSize) = Game(Maze(size.cols, size.rows, Random.Default))
+private fun newGame(store: Store): Game {
+    val level = store.stats.beaten(store.difficulty) + 1
+    return Game(mazeFor(store.difficulty, level, Random.Default), store.difficulty, level)
+}
 
 @Composable
 private fun App(
@@ -149,9 +152,9 @@ private fun App(
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     // Kept here, so that leaving a maze pauses it.
-    var game by remember { mutableStateOf(newGame(store.size)) }
+    var game by remember { mutableStateOf(newGame(store)) }
     val home = { screen = Screen.HOME }
-    val sameSize = game.maze.cols == store.size.cols
+    val current = game.difficulty == store.difficulty && game.level == store.stats.beaten(store.difficulty) + 1
     BackHandler(screen != Screen.HOME, home)
     LaunchedEffect(screen) { keepScreenOn(screen == Screen.PLAY) }
     val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -163,9 +166,11 @@ private fun App(
         ) { shown ->
             when (shown) {
                 Screen.HOME -> HomeScreen(
-                    canContinue = sameSize && !game.won && game.time > 0f,
+                    streak = store.stats.streakOn(today()),
+                    playedToday = store.stats.playedOn(today()),
+                    canContinue = current && !game.won && game.time > 0f,
                     play = {
-                        if (!sameSize || game.won) game = newGame(store.size)
+                        if (!current || game.won) game = newGame(store)
                         screen = Screen.PLAY
                     },
                     settings = { screen = Screen.SETTINGS },
@@ -225,7 +230,7 @@ private fun MazeScreen(
                     buzz(event, 0f)
                     store.saveStats(
                         if (event == Event.FELL) store.stats.withFall()
-                        else store.stats.withFinish(MazeSize.entries.first { it.cols == game.maze.cols }, (game.time * 10).toInt())
+                        else store.stats.withFinish(game.difficulty, (game.time * 10).toInt(), game.level).withDay(today())
                     )
                 }
                 tenths = (game.time * 10).toInt()
@@ -242,11 +247,12 @@ private fun MazeScreen(
 
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TopIcon(R.drawable.ic_home, "Home", home)
-                Spacer(Modifier.weight(1f))
-                TopIcon(R.drawable.ic_restart, "Restart") { play(Game(game.maze)) }
-                TopIcon(R.drawable.ic_new_maze, "New maze") { play(newGame(store.size)) }
+                Text("Levels beaten: ${store.stats.beaten(game.difficulty)}", Modifier.weight(1f), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMediumEmphasized)
+                TopIcon(R.drawable.ic_restart, "Restart") { play(Game(game.maze, game.difficulty, game.level)) }
+                TopIcon(R.drawable.ic_new_maze, "New maze") { play(newGame(store)) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(clock(tenths), Modifier.weight(1f), style = MaterialTheme.typography.displaySmallEmphasized)
@@ -265,7 +271,7 @@ private fun MazeScreen(
                     Board(game, { frame }, { lean }, { drag = it })
                 }
             }
-            Text(if (hasSensor) "Hold the phone naturally and tilt to roll. Steeper is faster!" else "Drag on the maze to roll",
+            Text(if (hasSensor) "Tilt to roll. Steeper is faster!" else "Drag on the maze to roll",
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         AnimatedVisibility(
@@ -279,8 +285,10 @@ private fun MazeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WinBadge()
                     Text("You made it!", style = MaterialTheme.typography.displaySmallEmphasized)
+                    Text("Level ${game.level} beaten", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text("Streak: ${days(store.stats.streakOn(today()))}", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text("${clock(tenths)}, falls: $falls", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Button(onClick = { play(newGame(store.size)) }, shapes = ButtonDefaults.shapes()) { Text("Next maze") }
+                    Button(onClick = { play(newGame(store)) }, shapes = ButtonDefaults.shapes()) { Text("Next level") }
                     TextButton(onClick = home) { Text("Home") }
                 }
             }
@@ -362,12 +370,12 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
 
         // Holes pop open one after another; the one that caught the ball gulps and sends out a ring.
         maze.holes.forEachIndexed { i, h ->
-            val centre = at(h.x + 0.5f, h.y + 0.5f)
-            var r = HOLE_RADIUS * overshoot((clock - 0.3f - i * 0.03f) / 0.35f)
+            val centre = at(h.x, h.y)
+            var r = h.r * overshoot((clock - 0.3f - i * 0.03f) / 0.35f)
             if (h == game.hole) {
                 val t = (caught / FALL_SECONDS).coerceIn(0f, 1f)
                 r *= 1f + 0.35f * sin(t * PI.toFloat())
-                drawCircle(colors.error.copy(alpha = 1f - t), (HOLE_RADIUS + t * 0.8f) * cell, centre,
+                drawCircle(colors.error.copy(alpha = 1f - t), (h.r + t * 0.8f) * cell, centre,
                     style = Stroke(0.1f * (1f - t) * cell))
             }
             drawCircle(colors.inverseSurface, r * cell, centre)
@@ -413,15 +421,14 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
         }
 
         // Falling or finishing: the ball spirals into the middle and shrinks away.
-        val into = hole ?: maze.exit.takeIf { game.won }
+        val into = hole?.let { at(it.x, it.y) } ?: goal.takeIf { game.won }
         var ball = at(game.x, game.y)
         var size = spawn
         if (into != null) {
             val t = (caught / (if (hole != null) FALL_SECONDS * 0.8f else WIN_SECONDS * 0.6f)).coerceIn(0f, 1f)
-            val centre = at(into.x + 0.5f, into.y + 0.5f)
-            val off = (ball - centre) * (1f - t)
+            val off = (ball - into) * (1f - t)
             val turn = t * 2.5f * PI.toFloat()
-            ball = centre + Offset(off.x * cos(turn) - off.y * sin(turn), off.x * sin(turn) + off.y * cos(turn))
+            ball = into + Offset(off.x * cos(turn) - off.y * sin(turn), off.x * sin(turn) + off.y * cos(turn))
             size = 1f - t * t
         }
         if (size <= 0f) return@Canvas

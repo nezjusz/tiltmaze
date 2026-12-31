@@ -7,17 +7,25 @@ import kotlin.random.Random
 
 const val BALL_RADIUS = 0.24f
 const val HOLE_RADIUS = 0.28f
+const val EDGE_HOLE_RADIUS = 0.16f
 const val WALL_HALF = 0.06f
 
 data class Cell(val x: Int, val y: Int)
+/** The ball falls in when its middle is within [r] of the hole's middle. */
+class Hole(val x: Float, val y: Float, val r: Float)
 class Wall(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
 
-/** A random maze. One cell is 1 x 1. Holes are only in dead ends, so the exit is always reachable. */
-class Maze(val cols: Int, val rows: Int, random: Random) {
+/**
+ * A random maze. One cell is 1 x 1. Big holes are only in dead ends. The small [edgeHoles] can be in any
+ * channel, but hug a wall and leave room to pass, so the exit is always reachable.
+ * More [branching] gives more side channels. With [deadEndHoles] below 1 some dead ends have no hole,
+ * so that the holes do not give away which channels are wrong.
+ */
+class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, branching: Float = 0f, deadEndHoles: Float = 1f) {
     private val links = HashMap<Cell, MutableSet<Cell>>()
     val start = Cell(0, 0)
     val exit: Cell
-    val holes: List<Cell>
+    val holes: List<Hole>
     val walls: List<Wall>
     private val toExit: Map<Cell, Int>
 
@@ -25,10 +33,10 @@ class Maze(val cols: Int, val rows: Int, random: Random) {
         val stack = ArrayDeque(listOf(start))
         val seen = hashSetOf(start)
         while (stack.isNotEmpty()) {
-            val here = stack.last()
+            val here = if (random.nextFloat() < branching) stack.random(random) else stack.last()
             val next = around(here).filter { it !in seen }.randomOrNull(random)
             if (next == null) {
-                stack.removeLast()
+                stack.remove(here)
             } else {
                 links.getOrPut(here) { hashSetOf() } += next
                 links.getOrPut(next) { hashSetOf() } += here
@@ -38,7 +46,15 @@ class Maze(val cols: Int, val rows: Int, random: Random) {
         }
         exit = distances(start).maxBy { it.value }.key
         toExit = distances(exit)
-        holes = links.keys.filter { links.getValue(it).size == 1 && it != start && it != exit }
+        val deadEnds = links.keys.filter { links.getValue(it).size == 1 && it != start && it != exit }
+            .filter { random.nextFloat() < deadEndHoles }
+        val taken = deadEnds + pathFrom(start).take(2) + exit
+        val edges = (links.keys - taken.toSet()).shuffled(random).take(edgeHoles).mapNotNull { c ->
+            val side = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+                .filter { (dx, dy) -> !open(c, Cell(c.x + dx, c.y + dy)) }.randomOrNull(random)
+            side?.let { (dx, dy) -> Hole(c.x + 0.5f + dx * 0.28f, c.y + 0.5f + dy * 0.28f, EDGE_HOLE_RADIUS) }
+        }
+        holes = deadEnds.map { Hole(it.x + 0.5f, it.y + 0.5f, HOLE_RADIUS) } + edges
         walls = buildList {
             val w = cols.toFloat()
             val h = rows.toFloat()
@@ -75,6 +91,23 @@ class Maze(val cols: Int, val rows: Int, random: Random) {
         links.getValue(c).firstOrNull { toExit.getValue(it) < toExit.getValue(c) }
     }.toList()
 
+    /** How misleading the maze is: many long wrong channels leaving the right way score high. */
+    fun confusion(): Int {
+        val way = pathFrom(start).toSet()
+        return way.sumOf { c ->
+            links.getValue(c).filter { it !in way }.sumOf { first ->
+                var depth = 0
+                var front = listOf(first)
+                val seen = hashSetOf(c, first)
+                while (front.isNotEmpty() && depth < 15) {
+                    depth++
+                    front = front.flatMap { links.getValue(it) }.filter { seen.add(it) }
+                }
+                if (depth >= 3) depth else 0
+            }
+        }
+    }
+
     /** 0 at the start, 1 at the exit. Follows the ball within each cell, so it does not jump between cells. */
     fun progress(x: Float, y: Float): Float {
         val c = Cell(x.toInt().coerceIn(0, cols - 1), y.toInt().coerceIn(0, rows - 1))
@@ -86,6 +119,34 @@ class Maze(val cols: Int, val rows: Int, random: Random) {
         }
         return (1f - left / toExit.getValue(start)).coerceIn(0f, 1f)
     }
+}
+
+/** The three fixed difficulties stay the same; dynamic starts as easy and gets harder with every level. */
+enum class Difficulty(val label: String, val about: String) {
+    EASY("Easy", "Smaller mazes with holes only in dead ends."),
+    MEDIUM("Medium", "Bigger mazes with wrong turns and small holes."),
+    HARD("Hard", "Huge mazes full of wrong turns and holes."),
+    DYNAMIC("Dynamic", "Starts easy and gets harder with every level you beat.");
+
+    fun steps(level: Int) = when (this) {
+        EASY -> 0
+        MEDIUM -> 5
+        HARD -> 14
+        DYNAMIC -> level - 1
+    }
+}
+
+/** Every step up is bigger and more misleading, with more channels and holes. */
+fun mazeFor(difficulty: Difficulty, level: Int, random: Random): Maze {
+    val harder = difficulty.steps(level)
+    // Beyond 15 x 22 the ball would be too small to follow, so only the holes and channels increase.
+    val cols = min(7 + harder / 2, 15)
+    val rows = min(10 + (harder + 1) / 2, 22)
+    // Harder mazes are the most misleading of more and more tries.
+    return List(min(1 + harder * 2, 16)) {
+        Maze(cols, rows, random, edgeHoles = harder * 2, branching = min(harder * 0.02f, 0.15f),
+            deadEndHoles = max(1f - harder * 0.12f, 0.4f))
+    }.maxBy { it.confusion() }
 }
 
 enum class Event { WALL, FELL, WON }
@@ -113,7 +174,7 @@ const val CENTRE_Y = 2.04f
 /** Rolling up means tipping the screen out of sight, so upward tilts count for more. */
 fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 1.6f else tiltY
 
-class Game(val maze: Maze) {
+class Game(val maze: Maze, val difficulty: Difficulty = Difficulty.DYNAMIC, val level: Int = 1) {
     var x = 0f; private set
     var y = 0f; private set
     var vx = 0f; private set
@@ -124,7 +185,7 @@ class Game(val maze: Maze) {
 
     /** Runs all the time, also after winning; animations use it. */
     var clock = 0f; private set
-    var hole: Cell? = null; private set
+    var hole: Hole? = null; private set
     var caughtAt = 0f; private set
     var spawnedAt = 0f; private set
     var lastImpact = 0f; private set
@@ -175,7 +236,7 @@ class Game(val maze: Maze) {
                 event = Event.WALL
                 lastImpact = impact
             }
-            maze.holes.firstOrNull { near(it, HOLE_RADIUS) }?.let {
+            maze.holes.firstOrNull { hypot(x - it.x, y - it.y) < it.r }?.let {
                 falls++
                 hole = it
                 caughtAt = clock

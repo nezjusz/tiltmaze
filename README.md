@@ -9,11 +9,12 @@ An Android game written in Kotlin with Jetpack Compose and **Material 3 Expressi
 **[Download the latest APK](https://github.com/nezjusz/tiltmaze/releases/latest)** (Android 8.0 or newer)
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="19%" alt="Home screen with Play, Settings and Stats">
-  <img src="docs/screenshots/maze.png" width="19%" alt="Rolling the ball through a maze">
-  <img src="docs/screenshots/win.png" width="19%" alt="You made it! screen with a checkmark">
-  <img src="docs/screenshots/settings.png" width="19%" alt="Settings for maze size, tilt sensitivity and vibration">
-  <img src="docs/screenshots/stats.png" width="19%" alt="Stats with best times">
+  <img src="docs/screenshots/home.png" width="16%" alt="Home screen with Play, Settings and Stats">
+  <img src="docs/screenshots/maze.png" width="16%" alt="Rolling the ball through a level 7 maze">
+  <img src="docs/screenshots/hard.png" width="16%" alt="A maze on hard">
+  <img src="docs/screenshots/win.png" width="16%" alt="You made it! screen with a checkmark">
+  <img src="docs/screenshots/settings.png" width="16%" alt="Settings for difficulty, tilt sensitivity and vibration">
+  <img src="docs/screenshots/stats.png" width="16%" alt="Stats with streaks and levels beaten">
 </p>
 
 ## How to play
@@ -28,10 +29,11 @@ No tilt sensor? Drag on the maze like a joystick instead.
 ## Features
 
 - A new random maze every time, always with a safe route to the exit
-- Three sizes: small, medium and large
-- Best time for each size, plus totals for mazes, falls and time
+- Four difficulties: easy, medium, hard, and dynamic, where every level you beat makes the maze bigger, with more holes and more misleading side channels
+- Daily streaks for beating at least one level a day
+- Best time for each fixed difficulty, plus levels beaten and totals for mazes, falls and time
 - Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
-- Settings you can feel: the vibration grows with the sensitivity and maze size you pick
+- Settings you can feel: the vibration grows with the sensitivity and difficulty you pick
 - Springy Material 3 Expressive motion and shapes
 - Colours from your wallpaper on Android 12 and newer, with light and dark modes
 

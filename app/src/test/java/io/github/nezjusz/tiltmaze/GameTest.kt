@@ -11,7 +11,7 @@ class GameTest {
             val path = m.pathFrom(m.start)
             assertEquals(m.exit, path.last())
             assertTrue(path.zipWithNext().all { (a, b) -> m.open(a, b) })
-            assertTrue(path.none { it in m.holes })
+            assertTrue(path.none { c -> m.holes.any { it.x == c.x + 0.5f && it.y == c.y + 0.5f } })
         }
     }
 
@@ -83,16 +83,10 @@ class GameTest {
         assertEquals(0f, easierUp(0f), 0f)
     }
 
-    @Test fun everySizeCanBeFinished() {
-        for (size in MazeSize.entries) for (seed in 1..100) {
-            val m = Maze(size.cols, size.rows, Random(seed))
-            assertEquals(m.exit, m.pathFrom(m.start).last())
-        }
-    }
-
     @Test fun statsKeepTheBestTimePerSize() {
-        val s = Stats().withFall().withFinish(MazeSize.SMALL, 90).withFinish(MazeSize.SMALL, 120).withFinish(MazeSize.LARGE, 300)
-        assertEquals(Stats(3, 1, 510, mapOf(MazeSize.SMALL to 90, MazeSize.LARGE to 300)), s)
+        val s = Stats().withFall().withFinish(Difficulty.EASY, 90, 1).withFinish(Difficulty.EASY, 120, 1).withFinish(Difficulty.HARD, 300, 1)
+        assertEquals(Stats(3, 1, 510, mapOf(Difficulty.EASY to 90, Difficulty.HARD to 300), mapOf(Difficulty.EASY to 1, Difficulty.HARD to 1)), s)
+        assertEquals(2, s.withFinish(Difficulty.EASY, 200, 2).beaten(Difficulty.EASY))
     }
 
     @Test fun progressMovesWithoutJumps() {
@@ -113,5 +107,59 @@ class GameTest {
             }
             assertTrue(g.won)
         }
+    }
+
+    @Test fun levelsStartAtTheNormalGameAndKeepGettingHarder() {
+        val first = mazeFor(Difficulty.DYNAMIC, 1, Random(1))
+        assertEquals(7 to 10, first.cols to first.rows)
+        assertTrue(first.holes.all { it.r == HOLE_RADIUS })
+        fun edges(level: Int) = mazeFor(Difficulty.DYNAMIC, level, Random(1)).holes.count { it.r == EDGE_HOLE_RADIUS }
+        for (level in 1..8) assertEquals(2 * (level - 1), edges(level))
+        assertEquals(7 to 11, mazeFor(Difficulty.DYNAMIC, 2, Random(1)).let { it.cols to it.rows })
+        assertEquals(8 to 11, mazeFor(Difficulty.DYNAMIC, 3, Random(1)).let { it.cols to it.rows })
+        // On average, later levels have more dead ends and more holes.
+        fun holes(level: Int) = (1..200).sumOf { mazeFor(Difficulty.DYNAMIC, level, Random(it)).holes.size } / 200f
+        val averages = listOf(1, 3, 5, 8, 12, 16, 25).map(::holes)
+        fun confusion(level: Int) = (1..60).sumOf { mazeFor(Difficulty.DYNAMIC, level, Random(it)).confusion() } / 60f
+        val misleading = listOf(1, 3, 6, 10, 16, 25).map(::confusion)
+        println("holes per level: $averages, misleading: $misleading")
+        assertTrue("$misleading", misleading.zipWithNext().all { (a, b) -> b > a })
+        // Holes must not give the way out away: some dead ends are empty, some small holes are off the way.
+        val m = mazeFor(Difficulty.HARD, 1, Random(1))
+        val way = m.pathFrom(m.start)
+        assertTrue(m.holes.any { it.r == EDGE_HOLE_RADIUS && Cell(it.x.toInt(), it.y.toInt()) !in way })
+        assertTrue("$averages", averages.zipWithNext().all { (a, b) -> b > a })
+        assertEquals(15, mazeFor(Difficulty.DYNAMIC, 500, Random(1)).cols)
+    }
+
+    @Test fun everyLevelCanBeBeaten() {
+        for (difficulty in Difficulty.entries) for (level in listOf(1, 2, 5, 10, 20, 40, 100)) for (seed in 1..8) {
+            val g = Game(mazeFor(difficulty, level, Random(seed)), difficulty, level)
+            var i = 0
+            while (!g.won && i++ < 40000) {
+                val path = g.maze.pathFrom(Cell(g.x.toInt(), g.y.toInt()))
+                val t = path.getOrElse(1) { path[0] }
+                g.step(1 / 60f, (t.x + 0.5f - g.x) * 12 - g.vx * 8, (t.y + 0.5f - g.y) * 12 - g.vy * 8)
+            }
+            assertTrue("$difficulty level $level seed $seed, falls ${g.falls}", g.won)
+        }
+    }
+
+    @Test fun streakGrowsDailyAndEndsAfterAMissedDay() {
+        val two = Stats().withDay(100).withDay(100).withDay(101)
+        assertEquals(2, two.streakOn(101))
+        assertEquals(2, two.streakOn(102)) // Not lost until the day is over.
+        assertFalse(two.playedOn(102))
+        assertEquals(0, two.streakOn(103))
+        val again = two.withDay(103)
+        assertEquals(1, again.streakOn(103))
+        assertEquals(2, again.longestStreak)
+    }
+
+    @Test fun fixedDifficultiesStayTheSameAndAreInOrder() {
+        for (d in listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD)) assertEquals(d.steps(1), d.steps(50))
+        val sizes = listOf(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD).map { mazeFor(it, 1, Random(1)).let { m -> m.cols to m.rows } }
+        assertEquals(listOf(7 to 10, 9 to 13, 14 to 17), sizes)
+        assertEquals(Difficulty.EASY.steps(1), Difficulty.DYNAMIC.steps(1))
     }
 }

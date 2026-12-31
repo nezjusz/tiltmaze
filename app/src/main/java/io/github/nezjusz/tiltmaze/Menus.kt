@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 @Composable
-fun HomeScreen(canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
+fun HomeScreen(streak: Int, playedToday: Boolean, canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
     val turn = rememberInfiniteTransition(label = "logo").animateFloat(
         0f, 360f, infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "turn")
     Column(
@@ -31,12 +31,15 @@ fun HomeScreen(canContinue: Boolean, play: () -> Unit, settings: () -> Unit, sta
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Surface(Modifier.size(168.dp).graphicsLayer { rotationZ = turn.value },
+            Surface(Modifier.size(128.dp).graphicsLayer { rotationZ = turn.value },
                 shape = MaterialShapes.Cookie9Sided.toShape(), color = MaterialTheme.colorScheme.tertiaryContainer) {}
-            Surface(Modifier.size(64.dp), shape = MaterialShapes.Circle.toShape(), color = MaterialTheme.colorScheme.primary) {}
+            Surface(Modifier.size(48.dp), shape = MaterialShapes.Circle.toShape(), color = MaterialTheme.colorScheme.primary) {}
         }
         Text("Tilt Maze", style = MaterialTheme.typography.displayLargeEmphasized)
-        Spacer(Modifier.height(16.dp))
+        if (streak > 0) Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Text("Streak: ${days(streak)}" + if (playedToday) "" else ". Beat a level to keep it!",
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), style = MaterialTheme.typography.titleMediumEmphasized)
+        }
         val large = ButtonDefaults.LargeContainerHeight
         Button(play, ButtonDefaults.shapesFor(large), Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = large),
             contentPadding = ButtonDefaults.contentPaddingFor(large)) {
@@ -81,27 +84,27 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScop
 @Composable
 fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, back: () -> Unit) = Page("Settings", back) {
     Panel {
-        Text("Maze size", style = MaterialTheme.typography.titleLargeEmphasized)
+        Text("Difficulty", style = MaterialTheme.typography.titleLargeEmphasized)
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            MazeSize.entries.forEachIndexed { i, size ->
+            Difficulty.entries.forEachIndexed { i, difficulty ->
                 ToggleButton(
-                    checked = store.size == size,
+                    checked = store.difficulty == difficulty,
                     onCheckedChange = {
-                        store.chooseSize(size)
-                        // A bigger maze gives a longer, stronger buzz.
-                        vibrate(15L + 15L * i, 70 + 90 * i)
+                        store.chooseDifficulty(difficulty)
+                        // A harder choice gives a longer, stronger buzz.
+                        vibrate(15L + 10L * i, 70 + 60 * i)
                     },
                     modifier = Modifier.weight(1f),
                     shapes = when (i) {
                         0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        MazeSize.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        Difficulty.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) { Text(size.label, maxLines = 1) }
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) { Text(difficulty.label, maxLines = 1) }
             }
         }
-        Text("Changing the size starts a new maze.", style = MaterialTheme.typography.bodyMedium)
+        Text(store.difficulty.about, style = MaterialTheme.typography.bodyMedium)
     }
     Panel {
         Text("Tilt sensitivity", style = MaterialTheme.typography.titleLargeEmphasized)
@@ -132,19 +135,26 @@ fun StatsScreen(store: Store, back: () -> Unit) = Page("Stats", back) {
     val stats = store.stats
     var asking by remember { mutableStateOf(false) }
     Panel {
+        Line("Daily streak", days(stats.streakOn(today())))
+        Line("Longest streak", days(stats.longestStreak))
         Line("Mazes finished", "${stats.finished}")
         Line("Falls", "${stats.falls}")
         Line("Time in finished mazes", duration(stats.tenths))
     }
     Panel {
+        Text("Levels beaten", style = MaterialTheme.typography.titleLargeEmphasized)
+        for (it in Difficulty.entries) Line(it.label, "${stats.beaten(it)}")
+    }
+    Panel {
         Text("Best times", style = MaterialTheme.typography.titleLargeEmphasized)
-        for (size in MazeSize.entries) Line(size.label, stats.best[size]?.let(::clock) ?: "None yet")
+        // Dynamic mazes differ too much for their times to be compared.
+        for (it in Difficulty.entries - Difficulty.DYNAMIC) Line(it.label, stats.best[it]?.let(::clock) ?: "None yet")
     }
     TextButton({ asking = true }, enabled = stats != Stats()) { Text("Reset stats") }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Reset stats?") },
-        text = { Text("Your best times and totals will be deleted.") },
+        text = { Text("Your levels, streaks, best times and totals will be deleted.") },
         confirmButton = { TextButton({ store.saveStats(Stats()); asking = false }) { Text("Reset") } },
         dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
     )
