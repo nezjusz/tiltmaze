@@ -1,0 +1,63 @@
+# Tilt Maze
+
+Tilt your phone to roll a ball through a random maze. Dodge the holes, find the exit, beat your best time.
+
+An Android game written in Kotlin with Jetpack Compose and **Material 3 Expressive**. It works offline, with no ads and no tracking.
+
+**[Download the latest APK](https://github.com/nezjusz/tiltmaze/releases/latest)** (Android 8.0 or newer)
+
+## How to play
+
+- Hold the phone flat, screen up. That is always the centre.
+- Tilt to roll the ball. Steeper tilts push much harder.
+- Falling into a hole sends you back to the start, and the clock keeps running.
+- Reach the spinning cookie shape to finish.
+
+No tilt sensor? Drag on the maze like a joystick instead.
+
+## Features
+
+- A new random maze every time, always with a safe route to the exit
+- Three sizes: small, medium and large
+- Best time for each size, plus totals for mazes, falls and time
+- Adjustable tilt sensitivity, and vibration that matches how hard you hit a wall
+- Springy Material 3 Expressive motion and shapes
+- Colours from your wallpaper on Android 12 and newer, with light and dark modes
+
+Settings and stats are stored only on your phone. The app has no internet permission.
+
+## Install
+
+1. Download the APK from [Releases](https://github.com/nezjusz/tiltmaze/releases/latest) on your phone.
+2. Open it, and allow installs from that source if Android asks.
+
+The APK is a debug build that isn't from the Play Store, so Play Protect may show a warning.
+
+## Build it yourself
+
+You need JDK 21 and the Android SDK with platform 37.2 and build tools 36.0.0. Android Studio is not required. Set `ANDROID_HOME` to your SDK folder, then run:
+
+```bash
+git clone https://github.com/nezjusz/tiltmaze.git
+cd tiltmaze
+./gradlew assembleDebug
+```
+
+The APK ends up in `app/build/outputs/apk/debug/`. To run the tests:
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+## Code map
+
+Everything is in `app/src/main/java/com/example/tiltmaze/`:
+
+| File | What it does |
+|---|---|
+| `Game.kt` | Maze generation and ball physics, with no Android code |
+| `MainActivity.kt` | Tilt sensor, vibration, the maze screen and its animations |
+| `Menus.kt` | Home, Settings and Stats screens |
+| `Store.kt` | Saves settings and stats |
+
+Built with help from [Claude Code](https://claude.com/claude-code).

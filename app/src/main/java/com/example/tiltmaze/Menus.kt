@@ -1,0 +1,150 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.tiltmaze
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import java.util.Locale
+
+@Composable
+fun HomeScreen(canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
+    val turn = rememberInfiniteTransition(label = "logo").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "turn")
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Surface(Modifier.size(168.dp).graphicsLayer { rotationZ = turn.value },
+                shape = MaterialShapes.Cookie9Sided.toShape(), color = MaterialTheme.colorScheme.tertiaryContainer) {}
+            Surface(Modifier.size(64.dp), shape = MaterialShapes.Circle.toShape(), color = MaterialTheme.colorScheme.primary) {}
+        }
+        Text("Tilt Maze", style = MaterialTheme.typography.displayLargeEmphasized)
+        Spacer(Modifier.height(16.dp))
+        val large = ButtonDefaults.LargeContainerHeight
+        Button(play, ButtonDefaults.shapesFor(large), Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = large),
+            contentPadding = ButtonDefaults.contentPaddingFor(large)) {
+            Text(if (canContinue) "Continue" else "Play", style = ButtonDefaults.textStyleFor(large))
+        }
+        val medium = ButtonDefaults.MediumContainerHeight
+        for ((label, open) in listOf("Settings" to settings, "Stats" to stats)) {
+            FilledTonalButton(open, ButtonDefaults.shapesFor(medium),
+                Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = medium),
+                contentPadding = ButtonDefaults.contentPaddingFor(medium)) {
+                Text(label, style = ButtonDefaults.textStyleFor(medium))
+            }
+        }
+    }
+}
+
+@Composable
+fun TopIcon(icon: Int, description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+        Icon(painterResource(icon), contentDescription = description)
+    }
+}
+
+@Composable
+private fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+        TopIcon(R.drawable.ic_back, "Back", back)
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, Modifier.padding(8.dp), style = MaterialTheme.typography.displaySmallEmphasized)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceBright) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+fun SettingsScreen(store: Store, back: () -> Unit) = Page("Settings", back) {
+    Panel {
+        Text("Maze size", style = MaterialTheme.typography.titleLargeEmphasized)
+        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            MazeSize.entries.forEachIndexed { i, size ->
+                ToggleButton(
+                    checked = store.size == size,
+                    onCheckedChange = { store.chooseSize(size) },
+                    modifier = Modifier.weight(1f),
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        MazeSize.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text(size.label, maxLines = 1) }
+            }
+        }
+        Text("Changing the size starts a new maze.", style = MaterialTheme.typography.bodyMedium)
+    }
+    Panel {
+        Text("Tilt sensitivity", style = MaterialTheme.typography.titleLargeEmphasized)
+        var value by remember { mutableFloatStateOf(store.sensitivity) }
+        Slider(value, { value = it }, onValueChangeFinished = { store.chooseSensitivity(value) }, valueRange = 0.5f..1.5f, steps = 9)
+        Text("${(value * 100 + 0.5f).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+    }
+    Panel(Modifier.toggleable(store.vibration, role = Role.Switch, onValueChange = store::chooseVibration)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Vibration", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
+            Switch(store.vibration, onCheckedChange = null)
+        }
+    }
+}
+
+@Composable
+fun StatsScreen(store: Store, back: () -> Unit) = Page("Stats", back) {
+    val stats = store.stats
+    var asking by remember { mutableStateOf(false) }
+    Panel {
+        Line("Mazes finished", "${stats.finished}")
+        Line("Falls", "${stats.falls}")
+        Line("Time in finished mazes", duration(stats.tenths))
+    }
+    Panel {
+        Text("Best times", style = MaterialTheme.typography.titleLargeEmphasized)
+        for (size in MazeSize.entries) Line(size.label, stats.best[size]?.let(::clock) ?: "None yet")
+    }
+    TextButton({ asking = true }, enabled = stats != Stats()) { Text("Reset stats") }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Reset stats?") },
+        text = { Text("Your best times and totals will be deleted.") },
+        confirmButton = { TextButton({ store.saveStats(Stats()); asking = false }) { Text("Reset") } },
+        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Line(label: String, value: String) = Row(Modifier.fillMaxWidth()) {
+    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    Text(value, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
+}
+
+fun clock(tenths: Int): String = String.format(Locale.getDefault(), "%.1f s", tenths / 10f)
+
+private fun duration(tenths: Long): String {
+    val s = tenths / 10
+    return if (s >= 3600) "${s / 3600} h ${s / 60 % 60} min" else if (s >= 60) "${s / 60} min ${s % 60} s" else "$s s"
+}
