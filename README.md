@@ -43,6 +43,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 - In English, Polish, Spanish, German, French, Italian, Portuguese, Russian, Chinese, Japanese and Hindi, following your phone's language
 - Springy Material 3 Expressive motion and shapes
 - Colours from your wallpaper on Android 12 and newer, with light and dark modes
+- A themed app icon in your own colours on Android 13 and newer
 
 Settings and stats are stored only on your phone. The app has no internet permission.
 
