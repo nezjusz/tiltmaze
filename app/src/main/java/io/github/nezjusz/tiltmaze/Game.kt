@@ -149,10 +149,12 @@ enum class Difficulty(val label: String, val about: String) {
     }
 }
 
-enum class Mode(val label: String, val about: String) {
-    DEFAULT("Default", "Roll to the exit."),
-    TIMED("Timed", "Reach the exit before the time runs out."),
-    STARS("3 stars", "Collect all 3 stars to open the exit."),
+/** Only modes with [bestTimes] are fast enough to compare. */
+enum class Mode(val label: String, val about: String, val bestTimes: Boolean) {
+    DEFAULT("Default", "Roll to the exit.", true),
+    TIMED("Timed", "Reach the exit before the time runs out.", true),
+    STARS("3 stars", "Collect all 3 stars to open the exit.", false),
+    LIGHTS_OUT("Lights out", "See only a small circle around the ball.", false),
 }
 
 /** Every step up is bigger and more misleading, with more channels and holes. */

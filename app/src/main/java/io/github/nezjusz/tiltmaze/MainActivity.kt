@@ -46,7 +46,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -76,6 +79,8 @@ import kotlin.random.Random
 private val PeekEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
 private const val EXIT_PATH_SIZE = 256f
+private const val LIGHT_RADIUS = 2.3f // In cells.
+private val DARKNESS = Color(0xFF15121A)
 private val STAR_COLOUR = Color(0xFFE8A200) // Gold, readable on light and dark boards.
 private val STAR = Path().apply {
     val middle = EXIT_PATH_SIZE / 2
@@ -280,6 +285,8 @@ private fun App(
             ) {
             when (shown) {
                 Screen.HOME -> HomeScreen(
+                    mode = store.mode,
+                    chooseMode = { store.chooseMode(it); vibrate(20L + 10L * it.ordinal, 90 + 50 * it.ordinal) },
                     streak = store.stats.streakOn(today()),
                     playedToday = store.stats.playedOn(today()),
                     canContinue = current && !game.over && game.time > 0f,
@@ -417,6 +424,7 @@ private fun MazeScreen(
                 eased -> "Here is a slightly easier maze"
                 game.mode == Mode.STARS && game.exitOpen && stars > 0 -> "The exit is open!"
                 game.mode == Mode.STARS -> "Stars: $stars of ${game.maze.stars.size}"
+                game.mode == Mode.LIGHTS_OUT -> "Find the exit in the dark"
                 game.mode == Mode.TIMED -> "Reach the exit in time!"
                 hasSensor -> "Tilt to roll. Steeper is faster!"
                 else -> "Drag on the maze to roll"
@@ -541,14 +549,28 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
 
         // The exit spins and breathes, then swells when it is reached.
         val winning = if (game.won) (caught / WIN_SECONDS).coerceIn(0f, 1f) else 0f
-        val span = 0.74f * cell * overshoot((clock - 0.5f) / 0.4f) *
+        val span = 0.6f * cell * overshoot((clock - 0.5f) / 0.4f) *
             (1f + 0.05f * sin(clock * 4f) + 0.9f * sin(winning * PI.toFloat()))
         val goal = at(maze.exit.x + 0.5f, maze.exit.y + 0.5f)
-        translate(goal.x - span / 2, goal.y - span / 2) {
-            rotate(clock * 40f % 360f + winning * 180f, Offset(span / 2, span / 2)) {
-                scale(span / EXIT_PATH_SIZE, span / EXIT_PATH_SIZE, Offset.Zero) { drawPath(exitShape, if (game.exitOpen) colors.tertiary else colors.outlineVariant) }
+        val open = game.exitOpen
+        fun drawGoal() {
+            val shown = overshoot((clock - 0.4f) / 0.4f)
+            // A ring keeps spreading from an open goal, to catch the eye.
+            val pulse = clock * 0.7f % 1f
+            if (open && !game.won) drawCircle(colors.tertiary.copy(alpha = 0.55f * (1f - pulse) * shown),
+                (0.42f + 0.5f * pulse) * cell, goal, style = Stroke(0.1f * cell))
+            val side = 0.86f * cell * shown * (1f + 0.5f * sin(winning * PI.toFloat()))
+            drawRoundRect(if (open) colors.tertiary else colors.surfaceVariant, goal - Offset(side / 2, side / 2),
+                Size(side, side), CornerRadius(side * 0.3f))
+            translate(goal.x - span / 2, goal.y - span / 2) {
+                rotate(clock * 40f % 360f + winning * 180f, Offset(span / 2, span / 2)) {
+                    scale(span / EXIT_PATH_SIZE, span / EXIT_PATH_SIZE, Offset.Zero) {
+                        drawPath(exitShape, if (open) colors.tertiaryContainer else colors.outline)
+                    }
+                }
             }
         }
+        drawGoal()
         if (winning > 0f) for (i in 0 until 12) {
             val a = i * PI.toFloat() / 6f
             drawCircle(if (i % 2 == 0) colors.primary else colors.tertiary, 0.11f * (1f - winning) * cell,
@@ -584,6 +606,20 @@ private fun Board(game: Game, frame: () -> Long, lean: () -> Offset, onDrag: (Of
             val t = ((clock - hit.at) / 0.4f).coerceIn(0f, 1f)
             drawCircle(colors.primary.copy(alpha = (1f - t) * hit.strength), (0.1f + t * 0.7f * hit.strength) * cell,
                 at(hit.x, hit.y), style = Stroke(0.07f * cell * (1f - t)))
+        }
+
+        // Lights out: a short look at the maze, then only a circle around the ball. Winning turns the light on.
+        if (game.mode == Mode.LIGHTS_OUT) {
+            val closing = ((clock - 1.2f) / 0.9f).coerceIn(0f, 1f)
+            val far = hypot(size.width, size.height)
+            val radius = (far + (LIGHT_RADIUS * cell - far) * closing * (2f - closing)) + far * winning
+            val edge = 0.2f * cell
+            drawRoundRect(
+                Brush.radialGradient(0f to Color.Transparent, 0.65f to Color.Transparent, 1f to DARKNESS,
+                    center = at(game.x, game.y), radius = radius),
+                Offset(-edge, -edge), Size(size.width + 2 * edge, size.height + 2 * edge), CornerRadius(1.5f * edge),
+            )
+            drawGoal()
         }
 
         val hole = game.hole

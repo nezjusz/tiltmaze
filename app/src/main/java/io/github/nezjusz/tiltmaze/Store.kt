@@ -44,8 +44,8 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
         return copy(
             finished = finished + 1,
             tenths = tenths + time,
-            // Collecting stars takes longer, so those times are not compared.
-            best = if (game.mode == Mode.STARS) best else best + (d to minOf(time, best[d] ?: time)),
+            // Stars and darkness take longer, so those times are not compared.
+            best = if (!game.mode.bestTimes) best else best + (d to minOf(time, best[d] ?: time)),
             // Beating an old level again does not count.
             levels = if (game.level == beaten(d) + 1) levels + (d to game.level) else levels,
             lossesInRow = if (dynamic) 0 else lossesInRow,

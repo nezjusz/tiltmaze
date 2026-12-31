@@ -30,7 +30,7 @@ No tilt sensor? Drag on the maze like a joystick instead.
 
 - A new random maze every time, always with a safe route to the exit
 - Four difficulties: easy, medium, hard, and dynamic, where every level you beat makes the maze bigger, with more holes and more misleading side channels
-- Three game modes: default, timed, and collecting 3 stars to open the exit
+- Four game modes: default, timed, collecting 3 stars to open the exit, and lights out, where you only see a small circle around the ball
 - Dynamic eases off if you lose three times in a row
 - Daily streaks for beating at least one level a day, with an optional evening reminder
 - Best time for each fixed difficulty, plus levels beaten and totals for mazes, falls and time

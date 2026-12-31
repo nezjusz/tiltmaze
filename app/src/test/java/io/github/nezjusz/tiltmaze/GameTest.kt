@@ -133,7 +133,7 @@ class GameTest {
         assertEquals(1, s.beaten(Difficulty.HARD))
         assertEquals((first.time * 10).toInt(), s.best[Difficulty.EASY])
         assertEquals(2, s.withWin(wonGame(Difficulty.EASY, 2)).beaten(Difficulty.EASY))
-        assertNull(Stats().withWin(wonGame(Difficulty.EASY, 1, Mode.STARS)).best[Difficulty.EASY])
+        for (mode in listOf(Mode.STARS, Mode.LIGHTS_OUT)) assertNull(Stats().withWin(wonGame(Difficulty.EASY, 1, mode)).best[Difficulty.EASY])
     }
 
     @Test fun dynamicEasesOffAfterThreeLossesInARow() {

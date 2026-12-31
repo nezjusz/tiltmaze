@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -18,11 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 @Composable
-fun HomeScreen(streak: Int, playedToday: Boolean, canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
+fun HomeScreen(mode: Mode, chooseMode: (Mode) -> Unit, streak: Int, playedToday: Boolean, canContinue: Boolean, play: () -> Unit, settings: () -> Unit, stats: () -> Unit) {
     val turn = rememberInfiniteTransition(label = "logo").animateFloat(
         0f, 360f, infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "turn")
     Column(
@@ -46,11 +48,44 @@ fun HomeScreen(streak: Int, playedToday: Boolean, canContinue: Boolean, play: ()
             Text(if (canContinue) "Continue" else "Play", style = ButtonDefaults.textStyleFor(large))
         }
         val medium = ButtonDefaults.MediumContainerHeight
-        for ((label, open) in listOf("Settings" to settings, "Stats" to stats)) {
-            FilledTonalButton(open, ButtonDefaults.shapesFor(medium),
-                Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = medium),
-                contentPadding = ButtonDefaults.contentPaddingFor(medium)) {
-                Text(label, style = ButtonDefaults.textStyleFor(medium))
+        var choosing by remember { mutableStateOf(false) }
+        SecondButton("Mode: ${mode.label}", Modifier.widthIn(max = 360.dp).fillMaxWidth(), medium) { choosing = true }
+        Row(Modifier.widthIn(max = 360.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondButton("Settings", Modifier.weight(1f), medium, settings)
+            SecondButton("Stats", Modifier.weight(1f), medium, stats)
+        }
+        if (choosing) ModeSheet(mode, { choosing = false }) { chooseMode(it); choosing = false }
+    }
+}
+
+@Composable
+private fun SecondButton(label: String, modifier: Modifier, height: Dp, onClick: () -> Unit) {
+    FilledTonalButton(onClick, ButtonDefaults.shapesFor(height), modifier.heightIn(min = height),
+        contentPadding = PaddingValues(horizontal = 16.dp)) {
+        Text(label, style = ButtonDefaults.textStyleFor(height), maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSheet(mode: Mode, close: () -> Unit, choose: (Mode) -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Game mode", Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmallEmphasized)
+            for (option in Mode.entries) {
+                val chosen = option == mode
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton) { choose(option) },
+                    shape = if (chosen) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium,
+                    color = if (chosen) colors.primary else colors.surfaceContainerHighest,
+                ) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                        Text(option.label, style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(option.about, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }
@@ -122,14 +157,6 @@ fun ReminderQuestion(answer: (Boolean) -> Unit) = AlertDialog(
 
 @Composable
 fun SettingsScreen(store: Store, vibrate: (Long, Int) -> Unit, setReminders: (Boolean) -> Unit, back: () -> Unit) = Page("Settings", back) {
-    Panel {
-        Text("Game mode", style = MaterialTheme.typography.titleLargeEmphasized)
-        Choice(Mode.entries, store.mode, { it.label }) { i, mode ->
-            store.chooseMode(mode)
-            vibrate(20L + 10L * i, 100 + 60 * i)
-        }
-        Text(store.mode.about, style = MaterialTheme.typography.bodyMedium)
-    }
     Panel {
         Text("Difficulty", style = MaterialTheme.typography.titleLargeEmphasized)
         Choice(Difficulty.entries, store.difficulty, { it.label }) { i, difficulty ->
