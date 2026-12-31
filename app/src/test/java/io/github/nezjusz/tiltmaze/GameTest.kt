@@ -280,4 +280,15 @@ class GameTest {
             for (text in forms.values) assertEquals("$language.json: \"$key\" must keep the same {names}", gaps(original.getValue("other")), gaps(text))
         }
     }
+
+    @Test fun everyStepOfHelpRemovesAFifthOfTheSmallHolesOrTwo() {
+        assertEquals(listOf(100, 80, 64), (0..2).map { easedHoles(100, it) })
+        assertEquals(listOf(6, 4, 2, 0, 0), (0..4).map { easedHoles(6, it) })
+        assertEquals(0, easedHoles(1, 1))
+        fun small(d: Difficulty, level: Int, ease: Int) =
+            (1..60).sumOf { mazeFor(d, level, Random(it), ease).holes.count { h -> h.r == EDGE_HOLE_RADIUS } } / 60f
+        // Also on levels so high that no more holes fit.
+        for (level in listOf(40, 100, 400)) assertEquals(0.8f, small(Difficulty.DYNAMIC, level, 1) / small(Difficulty.DYNAMIC, level, 0), 0.02f)
+        assertEquals(small(Difficulty.HARD, 1, 0), small(Difficulty.HARD, 1, 3), 0f) // Only dynamic gets help.
+    }
 }

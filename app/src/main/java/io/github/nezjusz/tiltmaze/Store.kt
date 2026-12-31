@@ -45,7 +45,7 @@ data class Stats(val finished: Int = 0, val falls: Int = 0, val tenths: Long = 0
     }
 
     fun withFall() = copy(falls = falls + 1)
-    /** Every third loss in a row makes the dynamic difficulty one step easier. */
+    /** Every third loss in a row makes the dynamic difficulty one step easier, with fewer small holes. */
     fun withLoss(game: Game): Stats {
         if (game.difficulty != Difficulty.DYNAMIC) return this
         val losses = lossesInRow + 1

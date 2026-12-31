@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 const val BALL_RADIUS = 0.24f
@@ -20,9 +21,9 @@ class Wall(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
  * A random maze. One cell is 1 x 1. Big holes are only in dead ends. The small [edgeHoles] can be in any
  * channel, but hug a wall and leave room to pass, so the exit is always reachable.
  * More [branching] gives more side channels. With [deadEndHoles] below 1 some dead ends have no hole,
- * so that the holes do not give away which channels are wrong.
+ * so that the holes do not give away which channels are wrong. Every step of [ease] removes small holes.
  */
-class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, branching: Float = 0f, deadEndHoles: Float = 1f) {
+class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, branching: Float = 0f, deadEndHoles: Float = 1f, ease: Int = 0) {
     private val links = HashMap<Cell, MutableSet<Cell>>()
     val start = Cell(0, 0)
     val exit: Cell
@@ -57,7 +58,7 @@ class Maze(val cols: Int, val rows: Int, random: Random, edgeHoles: Int = 0, bra
             val side = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
                 .filter { (dx, dy) -> !open(c, Cell(c.x + dx, c.y + dy)) }.randomOrNull(random)
             side?.let { (dx, dy) -> Hole(c.x + 0.5f + dx * 0.28f, c.y + 0.5f + dy * 0.28f, EDGE_HOLE_RADIUS) }
-        }
+        }.let { it.take(easedHoles(it.size, ease)) }
         holes = deadEnds.map { Hole(it.x + 0.5f, it.y + 0.5f, HOLE_RADIUS) } + edges
         val free = (links.keys - start - exit).filter { c -> holes.none { it.x.toInt() == c.x && it.y.toInt() == c.y } }.shuffled(random)
         stars = buildList {
@@ -160,16 +161,25 @@ enum class Mode(val bestTimes: Boolean) {
     val about get() = t("mode_${name.lowercase()}_about")
 }
 
+/** The small holes left after [ease] steps of help. Each step removes 20% of them, or 2 if that is more. */
+fun easedHoles(holes: Int, ease: Int): Int {
+    var left = holes
+    repeat(ease) { left = max(left - max((left * 0.2f).roundToInt(), 2), 0) }
+    return left
+}
+
 /** Every step up is bigger and more misleading, with more channels and holes. */
 fun mazeFor(difficulty: Difficulty, level: Int, random: Random, ease: Int = 0): Maze {
     val harder = difficulty.steps(level, ease)
+    val smallHoles = difficulty.steps(level) * 2 // Before any help, which the maze takes off itself.
     // Beyond 15 x 22 the ball would be too small to follow, so only the holes and channels increase.
     val cols = min(7 + harder / 2, 15)
     val rows = min(10 + (harder + 1) / 2, 22)
     // Harder mazes are the most misleading of more and more tries.
     return List(min(1 + harder * 2, 16)) {
-        Maze(cols, rows, random, edgeHoles = harder * 2, branching = min(harder * 0.02f, 0.15f),
-            deadEndHoles = max(1f - harder * 0.12f, 0.4f))
+        Maze(cols, rows, random, edgeHoles = smallHoles, branching = min(harder * 0.02f, 0.15f),
+            deadEndHoles = max(1f - harder * 0.12f, 0.4f),
+            ease = if (difficulty == Difficulty.DYNAMIC) ease else 0)
     }.maxBy { it.confusion() }
 }
 
