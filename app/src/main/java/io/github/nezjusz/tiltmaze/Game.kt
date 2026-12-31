@@ -108,7 +108,7 @@ fun push(tiltX: Float, tiltY: Float): Pair<Float, Float> {
 }
 
 /** Rolling up means tipping the screen out of sight, so upward tilts count for more. */
-fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 1.6f else tiltY
+fun easierUp(tiltY: Float) = if (tiltY < 0f) tiltY * 2.6f else tiltY
 
 class Game(val maze: Maze) {
     var x = 0f; private set

@@ -76,7 +76,9 @@ class GameTest {
     }
 
     @Test fun onlyUpwardTiltIsBoosted() {
-        assertEquals(-3.2f, easierUp(-2f), 0.001f)
+        assertEquals(-5.2f, easierUp(-2f), 0.001f)
+        // 10 degrees forward pushes at least as hard as 25 degrees to the side.
+        assertTrue(-push(0f, easierUp(-1.70f)).second > push(4.14f, 0f).first)
         assertEquals(2f, easierUp(2f), 0f)
         assertEquals(0f, easierUp(0f), 0f)
     }
